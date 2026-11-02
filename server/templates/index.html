@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlantLab | 即時環境監測</title>
+  <style>
+    :root { color-scheme: light; --ink:#17382c; --muted:#76867c; --green:#246b49; --bg:#f5f8f4; --line:#e3eae2; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC","Microsoft JhengHei",sans-serif; }
+    header { background:#fff; border-bottom:1px solid var(--line); }
+    .head { max-width:1020px; margin:auto; padding:21px 24px; display:flex; justify-content:space-between; gap:16px; align-items:center; }
+    .brand { display:flex; align-items:center; gap:12px; font-weight:750; font-size:21px; letter-spacing:-.5px; }
+    .logo { background:#e2f2e6; color:var(--green); width:39px; height:39px; display:grid; place-items:center; border-radius:12px; font-size:23px; }
+    .sub { font-size:12px; font-weight:450; color:var(--muted); letter-spacing:0; margin-top:3px; }
+    .state { border:1px solid var(--line); border-radius:100px; background:#f8faf8; padding:9px 12px; font-size:12px; font-weight:650; display:flex; gap:7px; align-items:center; white-space:nowrap; }
+    .dot { width:8px; height:8px; background:#a3aaa5; border-radius:50%; }
+    .state.live .dot { background:#2aa56b; box-shadow:0 0 0 3px #e2f5e9; }
+    .state.stale .dot { background:#df9a2e; }
+    .state.error .dot { background:#d35454; }
+    main { max-width:1020px; margin:0 auto; padding:44px 24px 70px; }
+    .eyebrow { font-size:12px; letter-spacing:2px; font-weight:800; color:#4d9367; }
+    h1 { margin:13px 0 9px; font-size:clamp(27px,4vw,39px); line-height:1.3; letter-spacing:-1.1px; }
+    .desc { color:var(--muted); font-size:14px; line-height:1.9; margin:0 0 30px; }
+    .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:26px 28px 28px; box-shadow:0 9px 25px rgba(33,67,41,.035); }
+    .card .label { display:flex; align-items:center; gap:9px; color:#61776a; font-size:14px; font-weight:650; }
+    .symbol { background:#f1f7f2; border-radius:10px; padding:8px; font-size:19px; }
+    .readout { margin:27px 0 14px; font-size:clamp(42px,7vw,68px); font-weight:730; letter-spacing:-2px; font-variant-numeric:tabular-nums; }
+    .unit { font-size:21px; font-weight:500; color:#789083; letter-spacing:0; margin-left:7px; }
+    .small { border-top:1px solid #eff2ee; padding-top:17px; color:var(--muted); font-size:12px; }
+    .info { margin-top:22px; display:flex; justify-content:space-between; gap:15px; flex-wrap:wrap; background:#edf4ed; padding:19px 22px; border-radius:15px; font-size:13px; color:#4c6855; }
+    .info b { color:#284d36; }
+    footer { color:#96a39a; font-size:12px; margin-top:34px; }
+    @media(max-width:590px) { .head { padding:17px; } main { padding:35px 17px; } .cards {grid-template-columns:1fr;} .card {padding:24px;} .readout {margin-top:20px;} }
+  </style>
+</head>
+<body>
+  <header><div class="head">
+    <div class="brand"><span class="logo">✿</span><div>PlantLab<div class="sub">Smart Plant Monitoring</div></div></div>
+    <div id="status" class="state" aria-live="polite"><span class="dot"></span><span id="status-text">等待感測器資料</span></div>
+  </div></header>
+  <main>
+    <div class="eyebrow">PLANTLAB / DASHBOARD</div>
+    <h1>植物環境，即時掌握。</h1>
+    <p class="desc">來自 ESP32 的即時溫濕度數據。每 2 秒自動更新，無需重新整理頁面。</p>
+    <section class="cards" aria-label="感測器數據">
+      <article class="card"><div class="label"><span class="symbol">🌡️</span> 環境溫度</div><div class="readout"><span id="temperature">--.-</span><span class="unit">°C</span></div><div class="small">DHT22 · Temperature</div></article>
+      <article class="card"><div class="label"><span class="symbol">💧</span> 相對濕度</div><div class="readout"><span id="humidity">--.-</span><span class="unit">%</span></div><div class="small">DHT22 · Relative Humidity</div></article>
+    </section>
+    <section class="info"><div><b>資料來源：</b>ESP32 → HTTP → Flask</div><div><b>最後收到：</b><span id="updated">尚無資料</span></div></section>
+    <footer>PlantLab 1.0 · 即時環境監測測試版</footer>
+  </main>
+<script>
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('status-text');
+  const updatedEl = document.getElementById('updated');
+  let lastData = null;
+  function setStatus(type, message) {
+    statusEl.className = 'state ' + type;
+    statusText.textContent = message;
+  }
+  async function refresh() {
+    try {
+      const response = await fetch('/data', {cache:'no-store'});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (data.temperature == null || data.humidity == null || !data.updated_at) {
+        setStatus('', '等待感測器資料');
+        return;
+      }
+      lastData = data;
+      document.getElementById('temperature').textContent = Number(data.temperature).toFixed(1);
+      document.getElementById('humidity').textContent = Number(data.humidity).toFixed(1);
+      const date = new Date(data.updated_at);
+      updatedEl.textContent = isNaN(date.getTime()) ? '未知' : date.toLocaleString('zh-TW', {hour12:false});
+      const age = Date.now() - date.getTime();
+      setStatus(age >= 0 && age <= 15000 ? 'live' : 'stale', age >= 0 && age <= 15000 ? 'ESP32 資料正常' : '資料已停止更新');
+    } catch (err) {
+      setStatus('error','無法連接伺服器');
+    }
+  }
+  refresh();
+  setInterval(refresh,2000);
+</script>
+</body>
+</html>

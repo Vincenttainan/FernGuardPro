@@ -1,0 +1,20 @@
+# Credentials and local configuration
+secrets.h
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary/log files
+*.log
