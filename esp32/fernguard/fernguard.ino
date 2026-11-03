@@ -1,8 +1,7 @@
-
 /*
-  =================================================
-  FernGuard Pro - Automatic Control System
-  =================================================
+  ==================================================
+  FernGuard Pro - AUTO / MANUAL Control
+  ==================================================
 
   Sensors:
   DHT22          GPIO15
@@ -10,7 +9,7 @@
   Keyes Moisture GPIO35
   Gravity TDS    GPIO32
 
-  OLED:
+  Seeed OLED:
   SDA GPIO21
   SCL GPIO22
 
@@ -19,13 +18,15 @@
   Fan Relay      GPIO26
   Pump Relay     GPIO27
 
-  Functions:
-  - Sensor monitoring
-  - OLED display
-  - Wi-Fi / HTTP POST
-  - Automatic lighting
-  - Automatic fan control
-  - Automatic watering
+  Features:
+  - Monitor five environmental measurements
+  - Display measurements and output states on OLED
+  - Send sensor data to Mac Flask via HTTP POST
+  - Switch AUTO / MANUAL modes via Flask
+  - Protect pump with duration and cooldown limits
+
+  Note: MANUAL pump control is a one-shot command,
+  not a continuously latched output.
 */
 
 // ==================== Libraries ====================
@@ -50,41 +51,38 @@ const int LEDPIN = 25;
 const int FANPIN = 26;
 const int PUMPPIN = 27;
 
-// Relay trigger
+// Relay trigger levels, tested on current modules
 const int RELAY_ON = HIGH;
 const int RELAY_OFF = LOW;
 
-// DHT22
 DHT dht(DHTPIN, DHT22);
 
 // ==================== Settings ====================
 
-// Sensor interval
 const unsigned long SENSOR_INTERVAL = 2000;
-
-// Wi-Fi retry interval
+const unsigned long CONTROL_INTERVAL = 1000;
 const unsigned long WIFI_RETRY_INTERVAL = 10000;
+const unsigned long CONTROL_TIMEOUT = 15000;
 
-// Light thresholds
+// Light: hysteresis thresholds
 const int LIGHT_ON_THRESHOLD = 500;
 const int LIGHT_OFF_THRESHOLD = 600;
 
-// Fan thresholds
+// Fan: hysteresis thresholds
 const float FAN_ON_TEMP = 30.0;
 const float FAN_OFF_TEMP = 28.0;
 
-// Soil threshold
+// Soil dry threshold
 const int SOIL_DRY_THRESHOLD = 500;
+const int DRY_CONFIRM_COUNT = 3;
 
-// Pump protection
+// Pump protections
 const unsigned long PUMP_DURATION = 2000;
 const unsigned long PUMP_COOLDOWN = 60000;
 const unsigned long PUMP_STARTUP_DELAY = 10000;
-
-const int DRY_CONFIRM_COUNT = 3;
 const int MAX_PUMP_CYCLES = 3;
 
-// TDS water temperature assumption
+// TDS uses an assumed water temperature until calibrated
 const float WATER_TEMP = 25.0;
 
 // ==================== Variables ====================
@@ -92,252 +90,53 @@ const float WATER_TEMP = 25.0;
 // Sensor readings
 float temperature = NAN;
 float humidity = NAN;
-
 int lightRaw = 0;
 int soilRaw = 0;
-
 int tdsRaw = 0;
 float tdsVoltage = 0;
 float tdsPPM = 0;
+bool sensorValid = false;
 
-// Output states
+// Outputs
 bool ledState = false;
 bool fanState = false;
 bool pumpState = false;
 
-// Sensor validity
-bool sensorValid = false;
+// Mode and manual settings
+bool manualMode = false;
+bool manualLed = false;
+bool manualFan = false;
 
-// Pump protection variables
-int dryCount = 0;
-int pumpCycles = 0;
+// Timing
+unsigned long lastSensor = 0;
+unsigned long lastControl = 0;
+unsigned long lastWiFiRetry = 0;
+unsigned long lastControlSuccess = 0;
 
+// Pump bookkeeping
 unsigned long pumpStartTime = 0;
 unsigned long pumpStopTime = 0;
-
 bool pumpHasStopped = false;
+int pumpCycles = 0;
+int dryCount = 0;
 
-// Timers
-unsigned long lastRead = 0;
-unsigned long lastWiFiRetry = 0;
+// Prevent replay of older manual pump requests
+unsigned long lastPumpRequestId = 0;
+bool pumpRequestSynced = false;
 
-// ==================== Wi-Fi ====================
+// ==================== Output Control ====================
 
-void connectWiFi() {
-
-  if (WiFi.status() == WL_CONNECTED) return;
-
-  Serial.println("Connecting to Wi-Fi...");
-
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  lastWiFiRetry = millis();
+void setLED(bool state) {
+  ledState = state;
+  digitalWrite(LEDPIN, state ? HIGH : LOW);
 }
 
-void maintainWiFi() {
-
-  if (WiFi.status() == WL_CONNECTED) return;
-
-  if (millis() - lastWiFiRetry >=
-      WIFI_RETRY_INTERVAL) {
-
-    connectWiFi();
-  }
+void setFan(bool state) {
+  fanState = state;
+  digitalWrite(FANPIN, state ? RELAY_ON : RELAY_OFF);
 }
-
-// ==================== OLED ====================
-
-void initOLED() {
-
-  Wire.begin(21, 22);
-
-  SeeedOled.init();
-  SeeedOled.deactivateScroll();
-  SeeedOled.setPageMode();
-
-  SeeedOled.clearDisplay();
-
-  SeeedOled.setTextXY(0, 0);
-  SeeedOled.putString("FernGuard Pro");
-
-  SeeedOled.setTextXY(2, 0);
-  SeeedOled.putString("AUTO Starting");
-}
-
-void updateOLED() {
-
-  char line[17];
-
-  SeeedOled.clearDisplay();
-
-  // Title
-  SeeedOled.setTextXY(0, 0);
-  SeeedOled.putString("FernGuard Pro");
-
-  // Temperature
-  snprintf(line, sizeof(line),
-           "Temp: %.1f C", temperature);
-
-  SeeedOled.setTextXY(1, 0);
-  SeeedOled.putString(line);
-
-  // Humidity
-  snprintf(line, sizeof(line),
-           "Hum : %.1f %%", humidity);
-
-  SeeedOled.setTextXY(2, 0);
-  SeeedOled.putString(line);
-
-  // Light
-  snprintf(line, sizeof(line),
-           "Light: %d", lightRaw);
-
-  SeeedOled.setTextXY(3, 0);
-  SeeedOled.putString(line);
-
-  // Soil
-  snprintf(line, sizeof(line),
-           "Soil : %d", soilRaw);
-
-  SeeedOled.setTextXY(4, 0);
-  SeeedOled.putString(line);
-
-  // TDS
-  snprintf(line, sizeof(line),
-           "TDS~ : %.0f ppm", tdsPPM);
-
-  SeeedOled.setTextXY(5, 0);
-  SeeedOled.putString(line);
-
-  // Output states
-  snprintf(line, sizeof(line),
-           "L:%d F:%d P:%d",
-           ledState,
-           fanState,
-           pumpState);
-
-  SeeedOled.setTextXY(6, 0);
-  SeeedOled.putString(line);
-
-  // Wi-Fi status
-  SeeedOled.setTextXY(7, 0);
-
-  if (WiFi.status() == WL_CONNECTED) {
-    SeeedOled.putString("WiFi: Connected");
-  } else {
-    SeeedOled.putString("WiFi: Offline");
-  }
-}
-
-// ==================== TDS ====================
-
-void readTDS() {
-
-  const int SAMPLES = 15;
-
-  unsigned long rawSum = 0;
-  unsigned long voltageSum = 0;
-
-  for (int i = 0; i < SAMPLES; i++) {
-
-    rawSum += analogRead(TDSPIN);
-    voltageSum += analogReadMilliVolts(TDSPIN);
-
-    delay(10);
-  }
-
-  tdsRaw = rawSum / SAMPLES;
-
-  tdsVoltage =
-    (voltageSum / (float)SAMPLES) / 1000.0;
-
-  float coefficient =
-    1.0 + 0.02 * (WATER_TEMP - 25.0);
-
-  float v = tdsVoltage / coefficient;
-
-  tdsPPM =
-    (133.42 * v * v * v
-     - 255.86 * v * v
-     + 857.39 * v) * 0.5;
-
-  if (tdsPPM < 0) {
-    tdsPPM = 0;
-  }
-}
-
-// ==================== Read Sensors ====================
-
-void readSensors() {
-
-  humidity = dht.readHumidity();
-  temperature = dht.readTemperature();
-
-  lightRaw = analogRead(LIGHTPIN);
-  soilRaw = analogRead(SOILPIN);
-
-  readTDS();
-
-  sensorValid =
-    !isnan(temperature) &&
-    !isnan(humidity);
-
-  if (!sensorValid) {
-    Serial.println("DHT22 read failed");
-  }
-}
-
-// ==================== LED Control ====================
-
-void controlLED() {
-
-  if (!ledState &&
-      lightRaw < LIGHT_ON_THRESHOLD) {
-
-    ledState = true;
-  }
-
-  else if (ledState &&
-           lightRaw > LIGHT_OFF_THRESHOLD) {
-
-    ledState = false;
-  }
-
-  digitalWrite(
-    LEDPIN,
-    ledState ? HIGH : LOW
-  );
-}
-
-// ==================== Fan Control ====================
-
-void controlFan() {
-
-  if (!sensorValid) {
-    fanState = false;
-  }
-
-  else if (!fanState &&
-           temperature >= FAN_ON_TEMP) {
-
-    fanState = true;
-  }
-
-  else if (fanState &&
-           temperature <= FAN_OFF_TEMP) {
-
-    fanState = false;
-  }
-
-  digitalWrite(
-    FANPIN,
-    fanState ? RELAY_ON : RELAY_OFF
-  );
-}
-
-// ==================== Pump Control ====================
 
 void stopPump() {
-
   digitalWrite(PUMPPIN, RELAY_OFF);
 
   pumpState = false;
@@ -348,194 +147,359 @@ void stopPump() {
 }
 
 void startPump() {
+  if (pumpState ||
+      pumpCycles >= MAX_PUMP_CYCLES ||
+      millis() < PUMP_STARTUP_DELAY) {
+    return;
+  }
 
-  if (pumpState) return;
+  if (pumpHasStopped &&
+      millis() - pumpStopTime < PUMP_COOLDOWN) {
+    return;
+  }
 
   pumpState = true;
   pumpStartTime = millis();
-
-  pumpCycles++;
+  ++pumpCycles;
   dryCount = 0;
 
   digitalWrite(PUMPPIN, RELAY_ON);
-
-  Serial.println("Pump ON");
+  Serial.println("Pump ON (max 2s)");
 }
 
-// Called every loop to enforce time limit
 void updatePumpTimer() {
-
-  if (!pumpState) return;
-
-  if (millis() - pumpStartTime >=
-      PUMP_DURATION) {
-
+  if (pumpState &&
+      millis() - pumpStartTime >= PUMP_DURATION) {
     stopPump();
   }
 }
 
-// Called after each new sensor reading
-void controlPump() {
+// ==================== Wi-Fi ====================
 
-  // Do not start while pump is running
-  if (pumpState) return;
-
-  // Sensor validation
-  if (!sensorValid) {
-    dryCount = 0;
+void connectWiFi() {
+  if (WiFi.status() == WL_CONNECTED) {
     return;
   }
 
-  // Startup protection
-  if (millis() < PUMP_STARTUP_DELAY) {
-    dryCount = 0;
-    return;
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  lastWiFiRetry = millis();
+
+  Serial.println("WiFi connecting...");
+}
+
+void maintainWiFi() {
+  if (WiFi.status() != WL_CONNECTED &&
+      millis() - lastWiFiRetry >= WIFI_RETRY_INTERVAL) {
+    connectWiFi();
   }
+}
 
-  // Maximum watering cycles per boot
-  if (pumpCycles >= MAX_PUMP_CYCLES) {
-    return;
-  }
+// ==================== OLED ====================
 
-  // Cooling period after previous watering
-  if (pumpHasStopped &&
-      millis() - pumpStopTime < PUMP_COOLDOWN) {
-    dryCount = 0;
-    return;
-  }
+void initOLED() {
+  Wire.begin(21, 22);
 
-  // Dry soil confirmation
-  if (soilRaw < SOIL_DRY_THRESHOLD) {
+  SeeedOled.init();
+  SeeedOled.deactivateScroll();
+  SeeedOled.setPageMode();
 
-    if (dryCount < DRY_CONFIRM_COUNT) {
-      dryCount++;
-    }
+  SeeedOled.clearDisplay();
+  SeeedOled.setTextXY(0, 0);
+  SeeedOled.putString("FernGuard Pro");
+}
 
+void updateOLED() {
+  char line[17];
+
+  SeeedOled.clearDisplay();
+
+  // Mode
+  SeeedOled.setTextXY(0, 0);
+  SeeedOled.putString(
+    manualMode ? "FernGuard MANUAL" : "FernGuard AUTO"
+  );
+
+  // Temperature and humidity
+  if (sensorValid) {
+    snprintf(line, sizeof(line), "Temp: %.1f C", temperature);
+    SeeedOled.setTextXY(1, 0);
+    SeeedOled.putString(line);
+
+    snprintf(line, sizeof(line), "Hum : %.1f %%", humidity);
+    SeeedOled.setTextXY(2, 0);
+    SeeedOled.putString(line);
   } else {
-    dryCount = 0;
+    SeeedOled.setTextXY(1, 0);
+    SeeedOled.putString("DHT ERROR");
   }
 
-  // Start pump after 3 dry readings
-  if (dryCount >= DRY_CONFIRM_COUNT) {
+  // Light
+  snprintf(line, sizeof(line), "Light: %d", lightRaw);
+  SeeedOled.setTextXY(3, 0);
+  SeeedOled.putString(line);
 
-    startPump();
-  }
+  // Soil
+  snprintf(line, sizeof(line), "Soil : %d", soilRaw);
+  SeeedOled.setTextXY(4, 0);
+  SeeedOled.putString(line);
+
+  // TDS estimate
+  snprintf(line, sizeof(line), "TDS~ : %.0f ppm", tdsPPM);
+  SeeedOled.setTextXY(5, 0);
+  SeeedOled.putString(line);
+
+  // Output states
+  snprintf(line, sizeof(line), "L:%d F:%d P:%d",
+           ledState, fanState, pumpState);
+  SeeedOled.setTextXY(6, 0);
+  SeeedOled.putString(line);
+
+  // Wi-Fi
+  SeeedOled.setTextXY(7, 0);
+  SeeedOled.putString(
+    WiFi.status() == WL_CONNECTED ? "WiFi: Connected" : "WiFi: Offline"
+  );
 }
 
-// ==================== Serial Monitor ====================
+// ==================== TDS ====================
 
-void printSensorData() {
+void readTDS() {
+  const int n = 15;
+  unsigned long rawSum = 0;
+  unsigned long mvSum = 0;
 
-  Serial.println();
-  Serial.println("========== FernGuard Pro ==========");
-
-  Serial.printf("Temperature : %.2f C\n", temperature);
-  Serial.printf("Humidity    : %.2f %%\n", humidity);
-
-  Serial.printf("Light (raw) : %d\n", lightRaw);
-  Serial.printf("Soil (raw)  : %d\n", soilRaw);
-
-  Serial.printf("TDS (raw)   : %d\n", tdsRaw);
-  Serial.printf("TDS Voltage : %.3f V\n", tdsVoltage);
-  Serial.printf("TDS (est.)  : %.2f ppm\n", tdsPPM);
-
-  Serial.println("---------- AUTO Mode ----------");
-
-  Serial.printf("LED  : %s\n",
-                ledState ? "ON" : "OFF");
-
-  Serial.printf("Fan  : %s\n",
-                fanState ? "ON" : "OFF");
-
-  Serial.printf("Pump : %s\n",
-                pumpState ? "ON" : "OFF");
-
-  Serial.printf("Pump cycles: %d/%d\n",
-                pumpCycles,
-                MAX_PUMP_CYCLES);
-
-  Serial.println("=================================");
-}
-
-// ==================== HTTP POST ====================
-
-void sendSensorData() {
-
-  if (WiFi.status() != WL_CONNECTED) {
-    return;
+  for (int i = 0; i < n; i++) {
+    rawSum += analogRead(TDSPIN);
+    mvSum += analogReadMilliVolts(TDSPIN);
+    delay(10);
   }
 
-  // Do not perform network operations while
-  // the pump is running.
+  tdsRaw = rawSum / n;
+  tdsVoltage = (mvSum / (float)n) / 1000.0;
+
+  // DFRobot estimate, compensated using assumed water temperature
+  float v = tdsVoltage / (1.0 + 0.02 * (WATER_TEMP - 25.0));
+
+  tdsPPM = max(
+    0.0f,
+    (133.42f * v * v * v - 255.86f * v * v + 857.39f * v) * 0.5f
+  );
+}
+
+// ==================== Sensor Reading ====================
+
+void readSensors() {
+  humidity = dht.readHumidity();
+  temperature = dht.readTemperature();
+
+  lightRaw = analogRead(LIGHTPIN);
+  soilRaw = analogRead(SOILPIN);
+
+  readTDS();
+
+  sensorValid = isfinite(temperature) && isfinite(humidity);
+}
+
+// ==================== AUTO Mode ====================
+
+void controlAuto() {
+  // LED light control
+  if (!ledState && lightRaw < LIGHT_ON_THRESHOLD) {
+    setLED(true);
+  } else if (ledState && lightRaw > LIGHT_OFF_THRESHOLD) {
+    setLED(false);
+  }
+
+  // Fan temperature control
+  if (!sensorValid) {
+    setFan(false);
+  } else if (!fanState && temperature >= FAN_ON_TEMP) {
+    setFan(true);
+  } else if (fanState && temperature <= FAN_OFF_TEMP) {
+    setFan(false);
+  }
+
+  // Pump control: startup guard, cooldown, dry confirmation
   if (pumpState) {
     return;
   }
 
-  // Skip invalid DHT22 readings
-  if (!sensorValid) {
+  if (!sensorValid ||
+      millis() < PUMP_STARTUP_DELAY ||
+      pumpCycles >= MAX_PUMP_CYCLES ||
+      (pumpHasStopped && millis() - pumpStopTime < PUMP_COOLDOWN)) {
+    dryCount = 0;
+    return;
+  }
+
+  if (soilRaw < SOIL_DRY_THRESHOLD) {
+    ++dryCount;
+  } else {
+    dryCount = 0;
+  }
+
+  if (dryCount >= DRY_CONFIRM_COUNT) {
+    startPump();
+  }
+}
+
+// ==================== MANUAL Mode ====================
+
+void applyManual() {
+  setLED(manualLed);
+  setFan(manualFan);
+  dryCount = 0;
+}
+
+// ==================== Flask Control Polling ====================
+
+/*
+  Flask returns: MODE,LED,FAN,PUMP_REQUEST_ID
+  Example: MANUAL,1,0,2
+  Simple text protocol avoids adding a JSON parser library.
+*/
+
+void pollControl() {
+  if (WiFi.status() != WL_CONNECTED || pumpState) {
+    return;
+  }
+
+  HTTPClient http;
+  http.setTimeout(400);
+
+  String url = String(SERVER_URL);
+  int slash = url.indexOf("/sensor");
+
+  if (slash < 0) {
+    Serial.println("SERVER_URL must end in /sensor");
+    return;
+  }
+
+  url = url.substring(0, slash) + "/device-control";
+
+  if (!http.begin(url)) {
+    return;
+  }
+
+  int code = http.GET();
+  String payload = (code == 200) ? http.getString() : "";
+  http.end();
+
+  payload.trim();
+
+  if (code != 200) {
+    return;
+  }
+
+  char mode[12] = {0};
+  int led = 0;
+  int fan = 0;
+  unsigned long requestId = 0;
+
+  if (sscanf(payload.c_str(), "%11[^,],%d,%d,%lu",
+             mode, &led, &fan, &requestId) != 4) {
+    return;
+  }
+
+  if (strcmp(mode, "AUTO") != 0 && strcmp(mode, "MANUAL") != 0) {
+    return;
+  }
+
+  lastControlSuccess = millis();
+
+  bool incomingManual = strcmp(mode, "MANUAL") == 0;
+
+  if (incomingManual != manualMode) {
+    manualMode = incomingManual;
+    dryCount = 0;
+
+    // Switch off fixed outputs before applying the new mode
+    setLED(false);
+    setFan(false);
+
+    Serial.println(manualMode ? "MODE: MANUAL" : "MODE: AUTO");
+  }
+
+  manualLed = (led != 0);
+  manualFan = (fan != 0);
+
+  // Synchronize request ID on first successful poll after boot
+  if (!pumpRequestSynced) {
+    lastPumpRequestId = requestId;
+    pumpRequestSynced = true;
+  }
+
+  if (manualMode) {
+    applyManual();
+
+    if (requestId > lastPumpRequestId) {
+      // Consume request even if pump cooldown prevents starting
+      lastPumpRequestId = requestId;
+      startPump();
+    }
+  } else {
+    // Ignore pump requests received while in AUTO mode
+    lastPumpRequestId = requestId;
+  }
+}
+
+// ==================== Offline Fallback ====================
+
+void enforceOfflineFallback() {
+  if (manualMode &&
+      millis() - lastControlSuccess >= CONTROL_TIMEOUT) {
+    manualMode = false;
+    dryCount = 0;
+
+    setLED(false);
+    setFan(false);
+
+    Serial.println("CONTROL OFFLINE: fallback AUTO");
+  }
+}
+
+// ==================== HTTP POST ====================
+
+void postData() {
+  if (WiFi.status() != WL_CONNECTED || pumpState || !sensorValid) {
     return;
   }
 
   String json = "{";
 
-  json += "\"temperature\":" +
-          String(temperature, 2) + ",";
-
-  json += "\"humidity\":" +
-          String(humidity, 2) + ",";
-
-  json += "\"light_raw\":" +
-          String(lightRaw) + ",";
-
-  json += "\"soil_raw\":" +
-          String(soilRaw) + ",";
-
-  json += "\"tds_raw\":" +
-          String(tdsRaw) + ",";
-
-  json += "\"tds_voltage\":" +
-          String(tdsVoltage, 3) + ",";
-
-  json += "\"tds_ppm\":" +
-          String(tdsPPM, 2) + ",";
-
-  json += "\"led_state\":" +
-          String(ledState ? "true" : "false") + ",";
-
-  json += "\"fan_state\":" +
-          String(fanState ? "true" : "false") + ",";
-
-  json += "\"pump_state\":" +
-          String(pumpState ? "true" : "false");
-
+  json += "\"temperature\":" + String(temperature, 2) + ",";
+  json += "\"humidity\":" + String(humidity, 2) + ",";
+  json += "\"light_raw\":" + String(lightRaw) + ",";
+  json += "\"soil_raw\":" + String(soilRaw) + ",";
+  json += "\"tds_raw\":" + String(tdsRaw) + ",";
+  json += "\"tds_voltage\":" + String(tdsVoltage, 3) + ",";
+  json += "\"tds_ppm\":" + String(tdsPPM, 2) + ",";
+  json += "\"led_state\":" + String(ledState ? "true" : "false") + ",";
+  json += "\"fan_state\":" + String(fanState ? "true" : "false") + ",";
+  json += "\"pump_state\":" + String(pumpState ? "true" : "false") + ",";
+  json += "\"control_mode\":\"" + String(manualMode ? "MANUAL" : "AUTO") + "\",";
+  json += "\"pump_cycles\":" + String(pumpCycles);
   json += "}";
 
   HTTPClient http;
-
   http.setTimeout(500);
 
-  http.begin(SERVER_URL);
+  if (!http.begin(SERVER_URL)) {
+    return;
+  }
 
-  http.addHeader(
-    "Content-Type",
-    "application/json"
-  );
+  http.addHeader("Content-Type", "application/json");
 
-  int status = http.POST(json);
-
-  Serial.print("HTTP POST status: ");
-  Serial.println(status);
-
+  Serial.printf("HTTP POST: %d\n", http.POST(json));
   http.end();
 }
 
 // ==================== Setup ====================
 
 void setup() {
-
   Serial.begin(115200);
 
-  // Initialize outputs to OFF
+  // Initialize output pins in OFF state
   digitalWrite(LEDPIN, LOW);
   digitalWrite(FANPIN, RELAY_OFF);
   digitalWrite(PUMPPIN, RELAY_OFF);
@@ -546,60 +510,67 @@ void setup() {
 
   // Initialize sensors
   dht.begin();
-
   analogReadResolution(12);
 
   pinMode(LIGHTPIN, INPUT);
   pinMode(SOILPIN, INPUT);
   pinMode(TDSPIN, INPUT);
+  analogSetPinAttenuation(TDSPIN, ADC_11db);
 
-  analogSetPinAttenuation(
-    TDSPIN,
-    ADC_11db
-  );
-
-  // Initialize OLED
+  // OLED and Wi-Fi
   initOLED();
-
-  // Initialize Wi-Fi
   WiFi.mode(WIFI_STA);
   connectWiFi();
 
-  Serial.println("FernGuard Pro AUTO Mode Started");
+  Serial.println("FernGuard Pro AUTO/MANUAL ready");
 }
 
 // ==================== Loop ====================
 
 void loop() {
-
-  // Pump timer has priority
+  // Keep pump safety timer and network maintenance running
   updatePumpTimer();
-
-  // Wi-Fi maintenance
   maintainWiFi();
+  enforceOfflineFallback();
 
   unsigned long now = millis();
 
-  if (now - lastRead < SENSOR_INTERVAL) {
+  // Poll Flask for mode and manual commands once per second
+  if (now - lastControl >= CONTROL_INTERVAL) {
+    lastControl = now;
+    pollControl();
+
+    // Recheck pump immediately after blocking network operation
+    updatePumpTimer();
+  }
+
+  now = millis();
+
+  if (now - lastSensor < SENSOR_INTERVAL) {
     return;
   }
 
-  lastRead = now;
+  lastSensor = now;
 
-  // Read all sensors
+  // Read sensors and apply selected control mode
   readSensors();
 
-  // Automatic control
-  controlLED();
-  controlFan();
-  controlPump();
+  if (manualMode) {
+    applyManual();
+  } else {
+    controlAuto();
+  }
 
-  // OLED display
+  // Display and print current readings
   updateOLED();
 
-  // Serial Monitor
-  printSensorData();
+  Serial.printf(
+    "MODE:%s T:%.1f H:%.1f Light:%d Soil:%d TDS~:%.1f L:%d F:%d P:%d Cycle:%d\n",
+    manualMode ? "MANUAL" : "AUTO",
+    temperature, humidity, lightRaw, soilRaw, tdsPPM,
+    ledState, fanState, pumpState, pumpCycles
+  );
 
-  // Send data to Flask
-  sendSensorData();
+  // Send latest data to Flask
+  postData();
 }
