@@ -10,6 +10,9 @@ sensor_data = {
     "humidity": None,
     "light_raw": None,
     "soil_raw": None,
+    "tds_raw": None,
+    "tds_voltage": None,
+    "tds_ppm": None,
     "last_update": None
 }
 
@@ -32,8 +35,15 @@ def receive_sensor():
                         "message": "Invalid JSON"}), 400
 
     # 更新感測資料
-    for key in ["temperature", "humidity",
-                "light_raw", "soil_raw"]:
+    for key in [
+        "temperature",
+        "humidity",
+        "light_raw",
+        "soil_raw",
+        "tds_raw",
+        "tds_voltage",
+        "tds_ppm"
+        ]:
         if key in data:
             sensor_data[key] = data[key]
 
@@ -44,6 +54,9 @@ def receive_sensor():
     print(f"Humidity    : {sensor_data['humidity']} %")
     print(f"Light (raw) : {sensor_data['light_raw']}")
     print(f"Soil (raw)  : {sensor_data['soil_raw']}")
+    print(f"TDS (raw)   : {sensor_data['tds_raw']}")
+    print(f"TDS Voltage : {sensor_data['tds_voltage']} V")
+    print(f"TDS (est.)  : {sensor_data['tds_ppm']} ppm")
     print("=======================================")
 
     return jsonify({"status": "ok"}), 200
@@ -56,7 +69,7 @@ def get_data():
 
 
 if __name__ == "__main__":
-    print("========== FernGuard Pro Max ==========")
+    print("============ FernGuard Pro ============")
     print("Local: http://127.0.0.1:5001")
     print("ESP32 POST: http://<Mac-IP>:5001/sensor")
     print("=======================================")

@@ -1,23 +1,18 @@
 
 /*
   FernGuard Pro
-  ESP32 Smart Plant Monitoring System
+  ESP32 Plant Monitoring System
 
-  Sensors:
-  - DHT22          GPIO15
-  - Grove Light    GPIO34
-  - Keyes Moisture GPIO35
+  DHT22       GPIO15
+  Grove Light GPIO34
+  Keyes Soil  GPIO35
+  Gravity TDS GPIO32
 
-  OLED:
-  - SDA            GPIO21
-  - SCL            GPIO22
+  Seeed OLED
+  SDA GPIO21
+  SCL GPIO22
 
-  Features:
-  - Read temperature and humidity
-  - Read light and soil moisture (raw ADC)
-  - Display sensor data on Seeed OLED
-  - Connect to Wi-Fi
-  - Send JSON data to Flask every 2 seconds
+  Sends sensor data to Flask every 2 seconds.
 */
 
 #include <WiFi.h>
@@ -27,17 +22,21 @@
 #include <SeeedOLED.h>
 #include "secrets.h"
 
-// ==================== Sensors ====================
+// ==================== Pins ====================
 
 const int DHTPIN = 15;
 const int LIGHTPIN = 34;
 const int SOILPIN = 35;
+const int TDSPIN = 32;
 
 DHT dht(DHTPIN, DHT22);
 
 // ==================== Settings ====================
 
 const unsigned long SENSOR_INTERVAL = 2000;
+
+// TDS temperature assumption (not air temperature)
+const float WATER_TEMP = 25.0;
 
 // ==================== Wi-Fi ====================
 
@@ -46,7 +45,6 @@ void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
 
   Serial.print("Connecting to Wi-Fi");
-
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   unsigned long start = millis();
@@ -61,12 +59,9 @@ void connectWiFi() {
   Serial.println();
 
   if (WiFi.status() == WL_CONNECTED) {
-
     Serial.print("ESP32 IP: ");
     Serial.println(WiFi.localIP());
-
   } else {
-
     Serial.println("Wi-Fi unavailable; will retry.");
   }
 }
@@ -82,7 +77,6 @@ void initOLED() {
   SeeedOled.setPageMode();
 
   SeeedOled.clearDisplay();
-
   SeeedOled.setTextXY(0, 0);
   SeeedOled.putString("FernGuard Pro");
 
@@ -91,45 +85,41 @@ void initOLED() {
 }
 
 void updateOLED(float temperature, float humidity,
-                int lightRaw, int soilRaw) {
+                int lightRaw, int soilRaw,
+                float tdsPPM) {
 
   char line[17];
 
   SeeedOled.clearDisplay();
 
-  // Title
   SeeedOled.setTextXY(0, 0);
   SeeedOled.putString("FernGuard Pro");
 
-  // Temperature
   snprintf(line, sizeof(line),
            "Temp: %.1f C", temperature);
-
   SeeedOled.setTextXY(2, 0);
   SeeedOled.putString(line);
 
-  // Humidity
   snprintf(line, sizeof(line),
            "Hum : %.1f %%", humidity);
-
   SeeedOled.setTextXY(3, 0);
   SeeedOled.putString(line);
 
-  // Light
   snprintf(line, sizeof(line),
            "Light: %d", lightRaw);
-
   SeeedOled.setTextXY(4, 0);
   SeeedOled.putString(line);
 
-  // Soil
   snprintf(line, sizeof(line),
            "Soil : %d", soilRaw);
-
   SeeedOled.setTextXY(5, 0);
   SeeedOled.putString(line);
 
-  // Wi-Fi status
+  snprintf(line, sizeof(line),
+           "TDS~ : %.0f ppm", tdsPPM);
+  SeeedOled.setTextXY(6, 0);
+  SeeedOled.putString(line);
+
   SeeedOled.setTextXY(7, 0);
 
   if (WiFi.status() == WL_CONNECTED) {
@@ -139,10 +129,56 @@ void updateOLED(float temperature, float humidity,
   }
 }
 
+// ==================== TDS ====================
+
+// Read multiple ADC samples and average them
+void readTDS(int &tdsRaw,
+             float &tdsVoltage,
+             float &tdsPPM) {
+
+  const int SAMPLES = 15;
+
+  unsigned long rawSum = 0;
+  unsigned long voltageSum = 0;
+
+  for (int i = 0; i < SAMPLES; i++) {
+
+    rawSum += analogRead(TDSPIN);
+    voltageSum += analogReadMilliVolts(TDSPIN);
+
+    delay(10);
+  }
+
+  tdsRaw = rawSum / SAMPLES;
+
+  // Convert millivolts to volts
+  tdsVoltage =
+    (voltageSum / (float)SAMPLES) / 1000.0;
+
+  // Temperature compensation (assumed water temperature)
+  float compensationCoefficient =
+    1.0 + 0.02 * (WATER_TEMP - 25.0);
+
+  float compensationVoltage =
+    tdsVoltage / compensationCoefficient;
+
+  // DFRobot approximate TDS conversion
+  float v = compensationVoltage;
+
+  tdsPPM =
+    (133.42 * v * v * v
+     - 255.86 * v * v
+     + 857.39 * v) * 0.5;
+
+  if (tdsPPM < 0) tdsPPM = 0;
+}
+
 // ==================== HTTP POST ====================
 
 void sendSensorData(float temperature, float humidity,
-                    int lightRaw, int soilRaw) {
+                    int lightRaw, int soilRaw,
+                    int tdsRaw, float tdsVoltage,
+                    float tdsPPM) {
 
   if (WiFi.status() != WL_CONNECTED) {
     connectWiFi();
@@ -161,7 +197,16 @@ void sendSensorData(float temperature, float humidity,
           String(lightRaw) + ",";
 
   json += "\"soil_raw\":" +
-          String(soilRaw);
+          String(soilRaw) + ",";
+
+  json += "\"tds_raw\":" +
+          String(tdsRaw) + ",";
+
+  json += "\"tds_voltage\":" +
+          String(tdsVoltage, 3) + ",";
+
+  json += "\"tds_ppm\":" +
+          String(tdsPPM, 2);
 
   json += "}";
 
@@ -188,18 +233,19 @@ void setup() {
 
   Serial.println("========== FernGuard Pro ==========");
 
-  // Sensors
   dht.begin();
 
   analogReadResolution(12);
 
   pinMode(LIGHTPIN, INPUT);
   pinMode(SOILPIN, INPUT);
+  pinMode(TDSPIN, INPUT);
 
-  // OLED
+  // TDS ADC attenuation
+  analogSetPinAttenuation(TDSPIN, ADC_11db);
+
   initOLED();
 
-  // Wi-Fi
   WiFi.mode(WIFI_STA);
   connectWiFi();
 
@@ -217,14 +263,21 @@ void loop() {
 
   lastRead = millis();
 
-  // Read sensors
+  // Read DHT22
   float humidity = dht.readHumidity();
   float temperature = dht.readTemperature();
 
+  // Read analog sensors
   int lightRaw = analogRead(LIGHTPIN);
   int soilRaw = analogRead(SOILPIN);
 
-  // Validate DHT22
+  // Read TDS
+  int tdsRaw = 0;
+  float tdsVoltage = 0;
+  float tdsPPM = 0;
+
+  readTDS(tdsRaw, tdsVoltage, tdsPPM);
+
   if (isnan(humidity) || isnan(temperature)) {
     Serial.println("DHT22 read failed");
     return;
@@ -237,20 +290,27 @@ void loop() {
   Serial.printf("Humidity    : %.2f %%\n", humidity);
   Serial.printf("Light (raw) : %d\n", lightRaw);
   Serial.printf("Soil (raw)  : %d\n", soilRaw);
+  Serial.printf("TDS (raw)   : %d\n", tdsRaw);
+  Serial.printf("TDS Voltage : %.3f V\n", tdsVoltage);
+  Serial.printf("TDS (est.)  : %.2f ppm\n", tdsPPM);
 
-  // OLED display
+  // Update OLED
   updateOLED(
     temperature,
     humidity,
     lightRaw,
-    soilRaw
+    soilRaw,
+    tdsPPM
   );
 
-  // HTTP POST
+  // Send HTTP POST
   sendSensorData(
     temperature,
     humidity,
     lightRaw,
-    soilRaw
+    soilRaw,
+    tdsRaw,
+    tdsVoltage,
+    tdsPPM
   );
 }

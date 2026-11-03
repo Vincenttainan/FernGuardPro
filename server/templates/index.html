@@ -1,100 +1,951 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0b1715" />
-  <title>FernGuard Pro | 植物環境監測</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>FernGuard Pro | Plant Monitoring</title>
+
   <style>
-    :root {color-scheme:dark;--bg:#0b1715;--panel:#142622;--panel2:#192e29;--line:#2b433c;--text:#eef8f1;--muted:#9fb7ac;--mint:#9ae6b4;--warn:#f4c379;--danger:#f39e9e}
-    *{box-sizing:border-box} body{margin:0;background:radial-gradient(ellipse at 85% -10%,#224839 0,transparent 48%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;min-height:100vh}
-    .wrap{max-width:1100px;margin:auto;padding:34px 22px 70px} header{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:33px}
-    .brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:14px;background:#204d38;display:grid;place-items:center;font-size:25px}.brand h1{font-size:21px;letter-spacing:.15px;margin:0}.brand small{color:var(--muted);font-size:12px}
-    .status{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:99px;padding:10px 14px;font-size:13px;color:var(--muted);background:#10211d}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#8b958e}.status.online .dot{background:var(--mint);box-shadow:0 0 0 4px #9ae6b422}.status.stale .dot{background:var(--warn)}.status.error .dot{background:var(--danger)}
-    .eyebrow{color:var(--mint);font-size:12px;font-weight:750;letter-spacing:1.8px;text-transform:uppercase;margin-bottom:10px}.intro h2{font-weight:700;font-size:clamp(26px,4vw,39px);margin:0 0 9px}.intro p{color:var(--muted);margin:0;line-height:1.7}.intro{margin-bottom:30px}
-    .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}.card{background:linear-gradient(165deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;padding:23px 20px;min-height:195px;position:relative;overflow:hidden}.card:after{content:"";position:absolute;width:105px;height:105px;right:-45px;top:-45px;border:1px solid #9ae6b425;border-radius:50%}.card-top{display:flex;align-items:center;justify-content:space-between;gap:7px}.card-name{font-size:14px;color:var(--muted)}.symbol{font-size:25px}.value{margin:28px 0 12px;display:flex;align-items:baseline;gap:5px;font-size:36px;font-weight:730;letter-spacing:-1px;font-variant-numeric:tabular-nums}.unit{font-size:16px;font-weight:500;color:var(--muted)}.hint{color:var(--muted);font-size:12px}
-    .lower{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;margin-top:17px}.panel{background:#13241f;border:1px solid var(--line);border-radius:20px;padding:23px}.panel h3{font-size:16px;margin:0 0 14px}.row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;border-bottom:1px solid var(--line);font-size:14px}.row:last-child{border:none;padding-bottom:0}.label{color:var(--muted)}.row strong{font-weight:600;overflow-wrap:anywhere;text-align:right}.mono{font-variant-numeric:tabular-nums}.note{font-size:13px;line-height:1.85;color:var(--muted);margin:0}.note strong{color:var(--text)}footer{padding:28px 0 0;color:#7e9a8e;font-size:12px;text-align:center}
-    @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){.wrap{padding:22px 14px 45px}.grid,.lower{grid-template-columns:1fr}.card{min-height:155px}.value{margin:17px 0 9px}.intro h2{font-size:26px}.panel{padding:19px}}
+    :root {
+      --bg: #f3f7f3;
+      --surface: #ffffff;
+      --green: #287956;
+      --green-dark: #175b40;
+      --green-light: #e5f3e9;
+      --text: #23362c;
+      --muted: #84918a;
+      --border: #e5ebe6;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont,
+                   "Segoe UI", sans-serif;
+    }
+
+    /* Header */
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 6%;
+    }
+
+    .header-content {
+      max-width: 1200px;
+      margin: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: var(--green-light);
+      font-size: 25px;
+    }
+
+    .brand h1 {
+      font-size: 23px;
+      margin: 0;
+      color: var(--green-dark);
+    }
+
+    .brand p {
+      font-size: 12px;
+      margin: 4px 0 0;
+      color: var(--muted);
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: #f3f5f3;
+      border: 1px solid var(--border);
+      border-radius: 30px;
+      padding: 10px 16px;
+      font-size: 13px;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #a0a7a1;
+    }
+
+    .status.online .status-dot {
+      background: #28a46a;
+    }
+
+    .status.offline .status-dot {
+      background: #df6666;
+    }
+
+    .status.waiting .status-dot {
+      background: #e8aa43;
+    }
+
+    /* Main */
+
+    main {
+      max-width: 1200px;
+      margin: auto;
+      padding: 38px 24px;
+    }
+
+    .section-title {
+      font-size: 21px;
+      margin: 0 0 8px;
+    }
+
+    .section-subtitle {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0 0 25px;
+    }
+
+    /* Sensor cards */
+
+    .sensor-grid {
+      display: grid;
+      grid-template-columns:
+        repeat(auto-fit, minmax(220px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 23px;
+      box-shadow: 0 4px 18px rgba(20, 60, 35, 0.035);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .card-icon {
+      font-size: 23px;
+      background: var(--green-light);
+      width: 43px;
+      height: 43px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+    }
+
+    .card-value {
+      font-size: 34px;
+      font-weight: 700;
+      margin-top: 26px;
+      color: var(--green-dark);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .unit {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .card-description {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 9px;
+    }
+
+    /* TDS chart */
+
+    .chart-section {
+      margin-top: 34px;
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 25px;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+
+    .chart-title {
+      font-size: 17px;
+      font-weight: 650;
+      margin: 0;
+    }
+
+    .chart-subtitle {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 7px 0 0;
+    }
+
+    .chart-badge {
+      background: var(--green-light);
+      color: var(--green-dark);
+      border-radius: 20px;
+      padding: 8px 13px;
+      font-size: 12px;
+    }
+
+    .chart-container {
+      width: 100%;
+      height: 260px;
+      position: relative;
+    }
+
+    #tdsChart {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+      margin-top: 20px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .stat-value {
+      margin-top: 7px;
+      font-size: 20px;
+      font-weight: 650;
+      color: var(--green-dark);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* System information */
+
+    .system-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      margin-top: 28px;
+    }
+
+    .system-card h3 {
+      font-size: 17px;
+      margin: 0 0 18px;
+    }
+
+    .system-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 13px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .system-row:last-child {
+      border-bottom: none;
+    }
+
+    .system-label {
+      color: var(--muted);
+    }
+
+    .system-value {
+      font-weight: 600;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+
+    footer {
+      text-align: center;
+      padding: 30px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    @media (max-width: 600px) {
+      main {
+        padding: 25px 16px;
+      }
+
+      .sensor-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .card {
+        padding: 16px;
+      }
+
+      .card-value {
+        font-size: 26px;
+      }
+
+      .card-title {
+        font-size: 12px;
+      }
+
+      .card-icon {
+        width: 34px;
+        height: 34px;
+        font-size: 19px;
+      }
+
+      .chart-stats {
+        gap: 8px;
+      }
+
+      .stat-value {
+        font-size: 16px;
+      }
+    }
   </style>
 </head>
-<body>
-  <main class="wrap">
-    <header>
-      <div class="brand"><div class="logo" aria-hidden="true">🌿</div><div><h1>FernGuard Pro</h1><small>Smart Plant Monitoring System</small></div></div>
-      <div class="status" id="status" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">等待資料中</span></div>
-    </header>
-    <section class="intro"><div class="eyebrow">LIVE ENVIRONMENT DASHBOARD</div><h2>植物環境，即時掌握。</h2><p>透過 ESP32 感測器與 Wi-Fi，監測植物周遭環境的即時變化。</p></section>
-    <section class="grid" aria-label="環境感測數據">
-      <article class="card"><div class="card-top"><span class="card-name">空氣溫度</span><span class="symbol" aria-hidden="true">🌡️</span></div><div class="value"><span id="temperature">--</span><span class="unit">°C</span></div><div class="hint">DHT22 · Temperature</div></article>
-      <article class="card"><div class="card-top"><span class="card-name">空氣濕度</span><span class="symbol" aria-hidden="true">💧</span></div><div class="value"><span id="humidity">--</span><span class="unit">%</span></div><div class="hint">DHT22 · Humidity</div></article>
-      <article class="card"><div class="card-top"><span class="card-name">環境光照</span><span class="symbol" aria-hidden="true">☀️</span></div><div class="value"><span id="light">--</span><span class="unit">ADC</span></div><div class="hint">Grove Light · 原始讀值</div></article>
-      <article class="card"><div class="card-top"><span class="card-name">土壤濕度</span><span class="symbol" aria-hidden="true">🪴</span></div><div class="value"><span id="soil">--</span><span class="unit">ADC</span></div><div class="hint">Keyes Moisture · 原始讀值</div></article>
-    </section>
-    <section class="lower">
-      <div class="panel"><h3>系統連線狀態</h3><div class="row"><span class="label">ESP32 感測資料</span><strong id="sensorState">等待第一筆資料</strong></div><div class="row"><span class="label">最後感測時間</span><strong class="mono" id="lastUpdate">--</strong></div><div class="row"><span class="label">距上次更新</span><strong class="mono" id="elapsed">--</strong></div><div class="row"><span class="label">資料更新頻率</span><strong>每 2 秒檢查一次</strong></div></div>
-      <div class="panel"><h3>讀值說明</h3><p class="note">溫度與空氣濕度為 DHT22 直接提供的測量值。<br><br><strong>光照與土壤濕度</strong>目前顯示 ESP32 的 <strong>12-bit ADC 原始值（0–4095）</strong>，尚未校正，不代表 Lux 或土壤濕度百分比。<br><br>此頁顯示 Flask 目前保存的最新一筆資料；不包含歷史紀錄或設備控制。</p></div>
-    </section>
-    <footer>FernGuard Pro · v0.2.0 · ESP32 + Flask</footer>
-  </main>
-  <script>
-    const ids = { temperature: 'temperature', humidity: 'humidity', light_raw: 'light', soil_raw: 'soil' };
-    const statusEl = document.getElementById('status');
-    const statusText = document.getElementById('statusText');
-    let lastUpdate = null;
-    let requestError = false;
 
-    function setStatus(state, message) {
-      statusEl.className = 'status ' + state;
-      statusText.textContent = message;
+<body>
+
+  <!-- Header -->
+
+  <header>
+    <div class="header-content">
+
+      <div class="brand">
+        <div class="brand-icon">🌿</div>
+
+        <div>
+          <h1>FernGuard Pro</h1>
+          <p>Smart Plant Monitoring System</p>
+        </div>
+      </div>
+
+      <div id="connectionStatus" class="status waiting">
+        <span class="status-dot"></span>
+        <span id="statusText">等待感測資料</span>
+      </div>
+
+    </div>
+  </header>
+
+  <main>
+
+    <!-- Sensor Monitoring -->
+
+    <h2 class="section-title">環境即時監測</h2>
+    <p class="section-subtitle">
+      Environmental Monitoring · 每 2 秒更新
+    </p>
+
+    <div class="sensor-grid">
+
+      <!-- Temperature -->
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">空氣溫度</span>
+          <span class="card-icon">🌡️</span>
+        </div>
+
+        <div class="card-value">
+          <span id="temperature">--</span>
+          <span class="unit">°C</span>
+        </div>
+
+        <div class="card-description">
+          DHT22 · Temperature
+        </div>
+      </div>
+
+      <!-- Humidity -->
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">空氣濕度</span>
+          <span class="card-icon">💧</span>
+        </div>
+
+        <div class="card-value">
+          <span id="humidity">--</span>
+          <span class="unit">%</span>
+        </div>
+
+        <div class="card-description">
+          DHT22 · Relative Humidity
+        </div>
+      </div>
+
+      <!-- Light -->
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">環境光照</span>
+          <span class="card-icon">☀️</span>
+        </div>
+
+        <div class="card-value">
+          <span id="light">--</span>
+          <span class="unit">ADC</span>
+        </div>
+
+        <div class="card-description">
+          Grove Light Sensor · Raw
+        </div>
+      </div>
+
+      <!-- Soil -->
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">土壤濕度</span>
+          <span class="card-icon">🪴</span>
+        </div>
+
+        <div class="card-value">
+          <span id="soil">--</span>
+          <span class="unit">ADC</span>
+        </div>
+
+        <div class="card-description">
+          Keyes Moisture Sensor · Raw
+        </div>
+      </div>
+
+      <!-- TDS -->
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">TDS 水質監測</span>
+          <span class="card-icon">🌊</span>
+        </div>
+
+        <div class="card-value">
+          <span id="tds">--</span>
+          <span class="unit">ppm</span>
+        </div>
+
+        <div class="card-description">
+          Gravity TDS · Estimated / Uncalibrated
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TDS Chart -->
+
+    <section class="chart-section">
+
+      <div class="chart-card">
+
+        <div class="chart-header">
+          <div>
+            <h3 class="chart-title">TDS 水質變化趨勢</h3>
+            <p class="chart-subtitle">
+              即時記錄本次開啟網頁期間的 TDS 數據
+            </p>
+          </div>
+
+          <span class="chart-badge">Live Monitoring</span>
+        </div>
+
+        <div class="chart-container">
+          <canvas id="tdsChart"></canvas>
+        </div>
+
+        <div class="chart-stats">
+
+          <div>
+            <div class="stat-label">最低值</div>
+            <div class="stat-value">
+              <span id="tdsMin">--</span>
+              <span class="unit">ppm</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="stat-label">平均值</div>
+            <div class="stat-value">
+              <span id="tdsAvg">--</span>
+              <span class="unit">ppm</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="stat-label">最高值</div>
+            <div class="stat-value">
+              <span id="tdsMax">--</span>
+              <span class="unit">ppm</span>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- System Information -->
+
+    <div class="system-card">
+
+      <h3>系統資訊</h3>
+
+      <div class="system-row">
+        <span class="system-label">系統名稱</span>
+        <span class="system-value">FernGuard Pro</span>
+      </div>
+
+      <div class="system-row">
+        <span class="system-label">控制器</span>
+        <span class="system-value">ESP32</span>
+      </div>
+
+      <div class="system-row">
+        <span class="system-label">資料傳輸</span>
+        <span class="system-value">Wi-Fi / HTTP POST</span>
+      </div>
+
+      <div class="system-row">
+        <span class="system-label">資料更新週期</span>
+        <span class="system-value">2 秒</span>
+      </div>
+
+      <div class="system-row">
+        <span class="system-label">最後更新時間</span>
+        <span class="system-value" id="lastUpdate">--</span>
+      </div>
+
+      <div class="system-row">
+        <span class="system-label">TDS 輸出電壓</span>
+        <span class="system-value" id="tdsVoltage">--</span>
+      </div>
+
+    </div>
+
+  </main>
+
+  <footer>
+    FernGuard Pro · Smart Plant Monitoring System
+  </footer>
+
+  <script>
+
+    // ==================== Settings ====================
+
+    const UPDATE_INTERVAL = 2000;
+    const OFFLINE_TIMEOUT = 15000;
+    const MAX_HISTORY = 120;
+
+    let lastTimestamp = null;
+    let lastChartTimestamp = null;
+
+    const tdsHistory = [];
+    const tdsTimes = [];
+
+    const canvas = document.getElementById("tdsChart");
+    const ctx = canvas.getContext("2d");
+
+    // ==================== Helpers ====================
+
+    function formatValue(value, digits = 1) {
+      if (value === null ||
+          value === undefined ||
+          value === "") {
+        return "--";
+      }
+
+      const number = Number(value);
+
+      if (!Number.isFinite(number)) {
+        return "--";
+      }
+
+      return number.toFixed(digits);
     }
-    function showNumber(value, digits) {
-      if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '--';
-      return Number(value).toFixed(digits);
+
+    function setStatus(type, message) {
+      const status = document.getElementById(
+        "connectionStatus"
+      );
+
+      status.className = "status " + type;
+
+      document.getElementById(
+        "statusText"
+      ).textContent = message;
     }
-    function refreshAge() {
-      if (!lastUpdate) {
-        if (!requestError) setStatus('', '等待資料中');
-        document.getElementById('elapsed').textContent = '--';
+
+    function parseTimestamp(timestamp) {
+      if (!timestamp) return null;
+
+      const date = new Date(timestamp);
+
+      if (Number.isNaN(date.getTime())) {
+        return null;
+      }
+
+      return date;
+    }
+
+    // ==================== Chart ====================
+
+    function drawChart() {
+
+      const rect = canvas.getBoundingClientRect();
+
+      if (rect.width === 0 || rect.height === 0) {
         return;
       }
-      const seconds = Math.max(0, Math.floor((Date.now() - lastUpdate.getTime()) / 1000));
-      document.getElementById('elapsed').textContent = `${seconds} 秒前`;
-      if (requestError) {
-        setStatus('error', '無法連線至 Flask');
-        document.getElementById('sensorState').textContent = '後端連線失敗';
-      } else if (seconds > 15) {
-        setStatus('stale', '感測資料未更新');
-        document.getElementById('sensorState').textContent = '資料已過期';
-      } else {
-        setStatus('online', 'ESP32 資料正常');
-        document.getElementById('sensorState').textContent = '資料更新中';
+
+      const dpr = window.devicePixelRatio || 1;
+
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const width = rect.width;
+      const height = rect.height;
+
+      ctx.clearRect(0, 0, width, height);
+
+      const left = 52;
+      const right = width - 15;
+      const top = 20;
+      const bottom = height - 35;
+
+      const plotWidth = right - left;
+      const plotHeight = bottom - top;
+
+      ctx.font = "11px sans-serif";
+      ctx.lineWidth = 1;
+
+      if (tdsHistory.length === 0) {
+        ctx.fillStyle = "#84918a";
+        ctx.textAlign = "center";
+
+        ctx.fillText(
+          "等待 TDS 感測資料...",
+          width / 2,
+          height / 2
+        );
+
+        return;
       }
+
+      const minimum = Math.min(...tdsHistory);
+      const maximum = Math.max(...tdsHistory);
+
+      const padding = Math.max(
+        (maximum - minimum) * 0.2,
+        10
+      );
+
+      const yMin = Math.max(0, minimum - padding);
+      const yMax = maximum + padding;
+      const yRange = Math.max(1, yMax - yMin);
+
+      function xPosition(index) {
+        if (tdsHistory.length === 1) {
+          return left + plotWidth / 2;
+        }
+
+        return left + (
+          index / (tdsHistory.length - 1)
+        ) * plotWidth;
+      }
+
+      function yPosition(value) {
+        return bottom -
+          ((value - yMin) / yRange) * plotHeight;
+      }
+
+      // Grid and Y labels
+
+      for (let i = 0; i <= 4; i++) {
+
+        const y = top + (i / 4) * plotHeight;
+        const value = yMax - (i / 4) * yRange;
+
+        ctx.beginPath();
+        ctx.strokeStyle = "#e5ebe6";
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#84918a";
+        ctx.textAlign = "right";
+
+        ctx.fillText(
+          value.toFixed(0),
+          left - 9,
+          y + 4
+        );
+      }
+
+      // X labels
+
+      if (tdsTimes.length > 0) {
+
+        const indices = [
+          0,
+          Math.floor((tdsTimes.length - 1) / 2),
+          tdsTimes.length - 1
+        ];
+
+        indices.forEach((index, i) => {
+          ctx.fillStyle = "#84918a";
+          ctx.textAlign =
+            i === 0 ? "left" :
+            i === 2 ? "right" : "center";
+
+          ctx.fillText(
+            tdsTimes[index],
+            xPosition(index),
+            height - 10
+          );
+        });
+      }
+
+      // TDS line
+
+      ctx.beginPath();
+      ctx.strokeStyle = "#287956";
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = "round";
+
+      tdsHistory.forEach((value, index) => {
+
+        const x = xPosition(index);
+        const y = yPosition(value);
+
+        if (index === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+
+      ctx.stroke();
+
+      // Latest reading indicator
+
+      const lastIndex = tdsHistory.length - 1;
+      const lastX = xPosition(lastIndex);
+      const lastY = yPosition(tdsHistory[lastIndex]);
+
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#287956";
+      ctx.fill();
+
     }
-    async function fetchData() {
+
+    function updateChart(value, timestamp) {
+
+      const tds = Number(value);
+
+      if (!Number.isFinite(tds) ||
+          value === null ||
+          timestamp === lastChartTimestamp) {
+        return;
+      }
+
+      const date = parseTimestamp(timestamp);
+
+      const timeLabel = date ?
+        date.toLocaleTimeString("zh-TW", {
+          hour12: false
+        }) : "--";
+
+      tdsHistory.push(tds);
+      tdsTimes.push(timeLabel);
+
+      lastChartTimestamp = timestamp;
+
+      if (tdsHistory.length > MAX_HISTORY) {
+        tdsHistory.shift();
+        tdsTimes.shift();
+      }
+
+      const min = Math.min(...tdsHistory);
+      const max = Math.max(...tdsHistory);
+
+      const avg = tdsHistory.reduce(
+        (sum, number) => sum + number,
+        0
+      ) / tdsHistory.length;
+
+      document.getElementById("tdsMin").textContent =
+        min.toFixed(1);
+
+      document.getElementById("tdsMax").textContent =
+        max.toFixed(1);
+
+      document.getElementById("tdsAvg").textContent =
+        avg.toFixed(1);
+
+      drawChart();
+    }
+
+    // ==================== Fetch Data ====================
+
+    async function updateSensorData() {
+
       try {
-        const response = await fetch('/data', { cache: 'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const response = await fetch(
+          "/data",
+          { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
         const data = await response.json();
-        requestError = false;
-        document.getElementById(ids.temperature).textContent = showNumber(data.temperature, 2);
-        document.getElementById(ids.humidity).textContent = showNumber(data.humidity, 2);
-        document.getElementById(ids.light_raw).textContent = showNumber(data.light_raw, 0);
-        document.getElementById(ids.soil_raw).textContent = showNumber(data.soil_raw, 0);
-        const stamp = data.last_update;
-        const parsed = stamp ? new Date(stamp) : null;
-        lastUpdate = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
-        document.getElementById('lastUpdate').textContent = lastUpdate ? lastUpdate.toLocaleString('zh-TW', { hour12: false }) : '--';
-        document.getElementById('sensorState').textContent = lastUpdate ? '資料更新中' : '等待第一筆資料';
-        refreshAge();
-      } catch (err) {
-        requestError = true;
-        console.error('FernGuard Pro fetch error:', err);
-        refreshAge();
+
+        // Update sensor cards
+
+        document.getElementById(
+          "temperature"
+        ).textContent = formatValue(data.temperature, 1);
+
+        document.getElementById(
+          "humidity"
+        ).textContent = formatValue(data.humidity, 1);
+
+        document.getElementById(
+          "light"
+        ).textContent = formatValue(data.light_raw, 0);
+
+        document.getElementById(
+          "soil"
+        ).textContent = formatValue(data.soil_raw, 0);
+
+        document.getElementById(
+          "tds"
+        ).textContent = formatValue(data.tds_ppm, 1);
+
+        const voltage = formatValue(
+          data.tds_voltage, 3
+        );
+
+        document.getElementById(
+          "tdsVoltage"
+        ).textContent =
+          voltage === "--" ? "--" : voltage + " V";
+
+        // Timestamp
+
+        if (data.last_update) {
+
+          const timestamp = parseTimestamp(
+            data.last_update
+          );
+
+          lastTimestamp = timestamp;
+
+          document.getElementById(
+            "lastUpdate"
+          ).textContent = timestamp ?
+            timestamp.toLocaleString("zh-TW", {
+              hour12: false
+            }) : data.last_update;
+
+          if (timestamp) {
+
+            const age = Date.now() -
+              timestamp.getTime();
+
+            if (age < OFFLINE_TIMEOUT && age >= -5000) {
+              setStatus("online", "ESP32 資料正常");
+            } else {
+              setStatus("offline", "感測資料未更新");
+            }
+
+          } else {
+            setStatus("waiting", "等待有效時間資料");
+          }
+
+          // Append only new readings
+
+          if (timestamp) {
+            updateChart(
+              data.tds_ppm,
+              data.last_update
+            );
+          }
+
+        } else {
+          setStatus("waiting", "等待 ESP32 資料");
+        }
+
+      } catch (error) {
+
+        console.error("Sensor fetch error:", error);
+
+        setStatus("offline", "Flask 連線失敗");
       }
     }
-    fetchData();
-    setInterval(fetchData, 2000);
-    setInterval(refreshAge, 1000);
+
+    // ==================== Start ====================
+
+    updateSensorData();
+
+    setInterval(
+      updateSensorData,
+      UPDATE_INTERVAL
+    );
+
+    window.addEventListener(
+      "resize",
+      drawChart
+    );
+
+    drawChart();
+
   </script>
+
 </body>
 </html>
