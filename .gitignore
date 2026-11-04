@@ -4,6 +4,10 @@ secrets.h
 .env.*
 !.env.example
 
+# Local thresholds (each machine may have different settings)
+settings.json
+settings.json.tmp
+
 # Python
 __pycache__/
 *.py[cod]

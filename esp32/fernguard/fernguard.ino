@@ -36,6 +36,7 @@
 #include <DHT.h>
 #include <Wire.h>
 #include <SeeedOLED.h>
+#include <Preferences.h>
 #include "secrets.h"
 
 // ==================== GPIO ====================
@@ -64,23 +65,74 @@ const unsigned long CONTROL_INTERVAL = 1000;
 const unsigned long WIFI_RETRY_INTERVAL = 10000;
 const unsigned long CONTROL_TIMEOUT = 15000;
 
-// Light: hysteresis thresholds
-const int LIGHT_ON_THRESHOLD = 500;
-const int LIGHT_OFF_THRESHOLD = 600;
-
-// Fan: hysteresis thresholds
-const float FAN_ON_TEMP = 30.0;
-const float FAN_OFF_TEMP = 28.0;
-
-// Soil dry threshold
-const int SOIL_DRY_THRESHOLD = 500;
-const int DRY_CONFIRM_COUNT = 3;
-
-// Pump protections
-const unsigned long PUMP_DURATION = 2000;
-const unsigned long PUMP_COOLDOWN = 60000;
+// The following values are defaults; Flask may update them.
+// Pump duration/cooldown/cycles always obey hard safety boundaries.
 const unsigned long PUMP_STARTUP_DELAY = 10000;
-const int MAX_PUMP_CYCLES = 3;
+const int DRY_CONFIRM_COUNT = 3;
+const unsigned long HARD_MAX_PUMP_DURATION = 2000;
+const unsigned long HARD_MIN_PUMP_COOLDOWN = 60000;
+const int HARD_MAX_PUMP_CYCLES = 3;
+
+struct AutoSettings {
+  int lightOn;
+  int lightOff;
+  float fanOn;
+  float fanOff;
+  int soilDry;
+  unsigned long pumpDuration;
+  unsigned long pumpCooldown;
+  int maxPumpCycles;
+};
+
+AutoSettings autoSettings = {500, 600, 30.0f, 28.0f, 500, 2000, 60000, 3};
+Preferences preferences;
+
+bool validSettings(const AutoSettings &s) {
+  return s.lightOn >= 0 && s.lightOn < s.lightOff && s.lightOff <= 4095 &&
+         isfinite(s.fanOn) && isfinite(s.fanOff) &&
+         s.fanOff >= -40 && s.fanOn <= 80 && s.fanOff < s.fanOn &&
+         s.soilDry >= 0 && s.soilDry <= 4095 &&
+         s.pumpDuration >= 1000 && s.pumpDuration <= HARD_MAX_PUMP_DURATION &&
+         s.pumpCooldown >= HARD_MIN_PUMP_COOLDOWN && s.pumpCooldown <= 3600000 &&
+         s.maxPumpCycles >= 1 && s.maxPumpCycles <= HARD_MAX_PUMP_CYCLES;
+}
+
+void loadAutoSettings() {
+  preferences.begin("fg-control", true);
+  AutoSettings incoming = autoSettings;
+  incoming.lightOn = preferences.getInt("lon", incoming.lightOn);
+  incoming.lightOff = preferences.getInt("loff", incoming.lightOff);
+  incoming.fanOn = preferences.getFloat("fon", incoming.fanOn);
+  incoming.fanOff = preferences.getFloat("foff", incoming.fanOff);
+  incoming.soilDry = preferences.getInt("soil", incoming.soilDry);
+  incoming.pumpDuration = preferences.getULong("pdur", incoming.pumpDuration);
+  incoming.pumpCooldown = preferences.getULong("pcool", incoming.pumpCooldown);
+  incoming.maxPumpCycles = preferences.getInt("pmax", incoming.maxPumpCycles);
+  preferences.end();
+  if (validSettings(incoming)) autoSettings = incoming;
+}
+
+void saveAutoSettings() {
+  preferences.begin("fg-control", false);
+  preferences.putInt("lon", autoSettings.lightOn);
+  preferences.putInt("loff", autoSettings.lightOff);
+  preferences.putFloat("fon", autoSettings.fanOn);
+  preferences.putFloat("foff", autoSettings.fanOff);
+  preferences.putInt("soil", autoSettings.soilDry);
+  preferences.putULong("pdur", autoSettings.pumpDuration);
+  preferences.putULong("pcool", autoSettings.pumpCooldown);
+  preferences.putInt("pmax", autoSettings.maxPumpCycles);
+  preferences.end();
+}
+
+bool sameSettings(const AutoSettings &a, const AutoSettings &b) {
+  return a.lightOn == b.lightOn && a.lightOff == b.lightOff &&
+         a.fanOn == b.fanOn && a.fanOff == b.fanOff &&
+         a.soilDry == b.soilDry &&
+         a.pumpDuration == b.pumpDuration &&
+         a.pumpCooldown == b.pumpCooldown &&
+         a.maxPumpCycles == b.maxPumpCycles;
+}
 
 // TDS uses an assumed water temperature until calibrated
 const float WATER_TEMP = 25.0;
@@ -148,13 +200,13 @@ void stopPump() {
 
 void startPump() {
   if (pumpState ||
-      pumpCycles >= MAX_PUMP_CYCLES ||
+      pumpCycles >= autoSettings.maxPumpCycles ||
       millis() < PUMP_STARTUP_DELAY) {
     return;
   }
 
   if (pumpHasStopped &&
-      millis() - pumpStopTime < PUMP_COOLDOWN) {
+      millis() - pumpStopTime < autoSettings.pumpCooldown) {
     return;
   }
 
@@ -164,12 +216,12 @@ void startPump() {
   dryCount = 0;
 
   digitalWrite(PUMPPIN, RELAY_ON);
-  Serial.println("Pump ON (max 2s)");
+  Serial.println("Pump ON (time limited)");
 }
 
 void updatePumpTimer() {
   if (pumpState &&
-      millis() - pumpStartTime >= PUMP_DURATION) {
+      millis() - pumpStartTime >= autoSettings.pumpDuration) {
     stopPump();
   }
 }
@@ -304,18 +356,18 @@ void readSensors() {
 
 void controlAuto() {
   // LED light control
-  if (!ledState && lightRaw < LIGHT_ON_THRESHOLD) {
+  if (!ledState && lightRaw < autoSettings.lightOn) {
     setLED(true);
-  } else if (ledState && lightRaw > LIGHT_OFF_THRESHOLD) {
+  } else if (ledState && lightRaw > autoSettings.lightOff) {
     setLED(false);
   }
 
   // Fan temperature control
   if (!sensorValid) {
     setFan(false);
-  } else if (!fanState && temperature >= FAN_ON_TEMP) {
+  } else if (!fanState && temperature >= autoSettings.fanOn) {
     setFan(true);
-  } else if (fanState && temperature <= FAN_OFF_TEMP) {
+  } else if (fanState && temperature <= autoSettings.fanOff) {
     setFan(false);
   }
 
@@ -326,13 +378,13 @@ void controlAuto() {
 
   if (!sensorValid ||
       millis() < PUMP_STARTUP_DELAY ||
-      pumpCycles >= MAX_PUMP_CYCLES ||
-      (pumpHasStopped && millis() - pumpStopTime < PUMP_COOLDOWN)) {
+      pumpCycles >= autoSettings.maxPumpCycles ||
+      (pumpHasStopped && millis() - pumpStopTime < autoSettings.pumpCooldown)) {
     dryCount = 0;
     return;
   }
 
-  if (soilRaw < SOIL_DRY_THRESHOLD) {
+  if (soilRaw < autoSettings.soilDry) {
     ++dryCount;
   } else {
     dryCount = 0;
@@ -355,7 +407,7 @@ void applyManual() {
 
 /*
   Flask returns: MODE,LED,FAN,PUMP_REQUEST_ID
-  Example: MANUAL,1,0,2
+  Example: MANUAL,1,0,2,500,600,30,28,500,2000,60000,3
   Simple text protocol avoids adding a JSON parser library.
 */
 
@@ -395,14 +447,28 @@ void pollControl() {
   int led = 0;
   int fan = 0;
   unsigned long requestId = 0;
+  AutoSettings incoming = autoSettings;
 
-  if (sscanf(payload.c_str(), "%11[^,],%d,%d,%lu",
-             mode, &led, &fan, &requestId) != 4) {
+  int parsed = sscanf(payload.c_str(),
+                      "%11[^,],%d,%d,%lu,%d,%d,%f,%f,%d,%lu,%lu,%d",
+                      mode, &led, &fan, &requestId,
+                      &incoming.lightOn, &incoming.lightOff,
+                      &incoming.fanOn, &incoming.fanOff,
+                      &incoming.soilDry, &incoming.pumpDuration,
+                      &incoming.pumpCooldown, &incoming.maxPumpCycles);
+
+  if (parsed != 12 || !validSettings(incoming) ||
+      (strcmp(mode, "AUTO") != 0 && strcmp(mode, "MANUAL") != 0) ||
+      (led != 0 && led != 1) || (fan != 0 && fan != 1)) {
+    Serial.println("Invalid Flask control/settings response");
     return;
   }
 
-  if (strcmp(mode, "AUTO") != 0 && strcmp(mode, "MANUAL") != 0) {
-    return;
+  // Save to ESP32 flash only when changed, avoiding repeated writes.
+  if (!sameSettings(autoSettings, incoming)) {
+    autoSettings = incoming;
+    saveAutoSettings();
+    Serial.println("AUTO settings updated and saved");
   }
 
   lastControlSuccess = millis();
@@ -507,6 +573,9 @@ void setup() {
   pinMode(LEDPIN, OUTPUT);
   pinMode(FANPIN, OUTPUT);
   pinMode(PUMPPIN, OUTPUT);
+
+  // Load last valid automatic control settings from ESP32 flash
+  loadAutoSettings();
 
   // Initialize sensors
   dht.begin();

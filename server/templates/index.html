@@ -45,6 +45,13 @@
     .panel { background:white; border:1px solid var(--line); border-radius:17px; padding:22px; }
     .panel-head { display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap; }
     .panel h3 { font-size:17px; margin:0 0 6px; }
+    .config-tabs { display:flex; gap:8px; margin:18px 0; flex-wrap:wrap; }
+    .settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:16px 0; }
+    .field { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:600; }
+    .field input { padding:11px 12px; border-radius:10px; border:1px solid var(--line); font:inherit; width:100%; background:#fff; }
+    .field small { color:var(--muted); font-weight:400; }
+    .alert-item { padding:12px 14px; border:1px solid #efd5be; border-radius:10px; background:#fff7ee; margin-top:8px; color:#8e4e14; font-size:13px; }
+    .ok-text { color:var(--green); font-size:13px; }
     .chart { height:260px; margin-top:18px; }
     canvas { width:100%; height:100%; display:block; }
     .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:18px; padding-top:17px; border-top:1px solid var(--line); }
@@ -83,17 +90,38 @@
         <div class="mode-controls">
           <button id="ledBtn" class="action" disabled type="button">補光 LED：--</button>
           <button id="fanBtn" class="action" disabled type="button">風扇 Relay：--</button>
-          <button id="pumpBtn" class="action warn" disabled type="button">水泵運轉 2 秒</button>
+          <button id="pumpBtn" class="action warn" disabled type="button">水泵限時運轉</button>
         </div>
         <div id="controlMessage">等待連線…</div>
       </div>
       <h3 style="margin-top:22px">設備最近回報狀態</h3>
       <p class="hint">以下是 ESP32 最後一次回報，並非負載實體回授。水泵運轉時暫停 POST，因此短暫 ON 可能漏報。</p>
       <div class="outputs">
-        <div class="card output"><div class="label">💡 補光 LED</div><div id="ledState" class="pill unknown">尚無資料</div><div class="small">光照低於 500 開啟；高於 600 關閉</div></div>
-        <div class="card output"><div class="label">🌀 風扇模擬 Relay</div><div id="fanState" class="pill unknown">尚無資料</div><div class="small">溫度 ≥ 30°C 開啟；≤ 28°C 關閉</div></div>
-        <div class="card output"><div class="label">💦 水泵 Relay</div><div id="pumpState" class="pill unknown">尚無資料</div><div class="small">測試版：乾燥確認後最多運轉 2 秒；運轉時 ESP32 暫停 POST，因此狀態可能漏報</div></div>
+        <div class="card output"><div class="label">💡 補光 LED</div><div id="ledState" class="pill unknown">尚無資料</div><div class="small">依「自動控制門檻」設定，在 AUTO 模式依光照開關</div></div>
+        <div class="card output"><div class="label">🌀 風扇模擬 Relay</div><div id="fanState" class="pill unknown">尚無資料</div><div class="small">依「自動控制門檻」設定，在 AUTO 模式依溫度開關</div></div>
+        <div class="card output"><div class="label">💦 水泵 Relay</div><div id="pumpState" class="pill unknown">尚無資料</div><div class="small">乾燥確認後限時啟動；運轉時 ESP32 暫停 POST，短暫 ON 可能漏報</div></div>
       </div>
+    </section>
+
+    <section class="panel" id="alarmPanel">
+      <h3>環境異常警報</h3>
+      <p class="hint">獨立於 AUTO／MANUAL 模式；TDS 不設定警報。警報門檻不影響設備開關。</p>
+      <div id="alertItems" class="ok-text">等待環境數據...</div>
+    </section>
+
+    <section class="panel" id="settingsPanel">
+      <h3>設定中心</h3>
+      <p class="hint">自動控制門檻與警報門檻互不影響。按「儲存設定」會保存到 Mac，ESP32 於下次連線時同步控制門檻。</p>
+      <div class="config-tabs">
+        <button type="button" id="controlTab" class="action active">自動控制門檻</button>
+        <button type="button" id="alertTab" class="action">環境警報門檻</button>
+      </div>
+      <form id="settingsForm">
+        <div class="settings-grid" id="settingsFields"></div>
+        <p class="small">水泵硬性限制：最長運轉 2 秒、冷卻至少 60 秒、每次開機最多 3 次。這些限制不會被網頁設定突破。</p>
+        <button type="submit" class="action active" id="saveSettingsBtn">儲存設定</button>
+        <span class="small" id="settingsMessage" role="status"></span>
+      </form>
     </section>
 
     <section class="panel"><div class="panel-head"><div><h3>TDS 水質變化趨勢</h3><div class="small">僅記錄本次開啟網頁期間的新資料，最多 120 筆；重新整理會清空。</div></div><div class="small">Live · ppm（估算）</div></div>
@@ -146,12 +174,132 @@
     ledBtn.addEventListener('click', ()=>sendCommand({led:!commandState.led}));
     fanBtn.addEventListener('click', ()=>sendCommand({fan:!commandState.fan}));
     pumpBtn.addEventListener('click', ()=>{
-      if(confirm('確定要觸發水泵？只會嘗試運轉 2 秒，並受冷卻及次數限制。')) sendCommand({pump:true});
+      if(confirm('確定要觸發水泵？運轉時間以設定中心為準，並受冷卻及次數限制。')) sendCommand({pump:true});
     });
     async function refreshControl(){
       try {const r=await fetch('/control',{cache:'no-store'}); if(!r.ok) throw Error('HTTP '+r.status); commandState=await r.json();paintControls();}
       catch(e){controlMessage.textContent='無法取得控制設定：'+e.message;}
     }
+    // ==================== Independent Settings ====================
+    const fieldSpecs = {
+      control: [
+        ['light_on', '補光燈開啟門檻', 'ADC'],
+        ['light_off', '補光燈關閉門檻', 'ADC'],
+        ['fan_on', '風扇啟動溫度', '°C'],
+        ['fan_off', '風扇關閉溫度', '°C'],
+        ['soil_dry', '土壤乾燥門檻', 'ADC'],
+        ['pump_duration', '單次水泵運轉時間', '秒（1～2）'],
+        ['pump_cooldown', '水泵冷卻時間', '秒（≥60）'],
+        ['pump_max_cycles', '每次開機最多澆水次數', '次（1～3）']
+      ],
+      alert: [
+        ['temp_min', '溫度警報下限', '°C'],
+        ['temp_max', '溫度警報上限', '°C'],
+        ['humidity_min', '空氣濕度警報下限', '%'],
+        ['humidity_max', '空氣濕度警報上限', '%'],
+        ['light_min', '光照不足警報', 'ADC'],
+        ['soil_min', '土壤乾燥警報', 'ADC']
+      ]
+    };
+    let currentSettings = null;
+    let settingsTab = 'control';
+    const settingsForm = document.getElementById('settingsForm');
+    const settingsFields = document.getElementById('settingsFields');
+    const settingsMessage = document.getElementById('settingsMessage');
+
+    function renderSettings() {
+      if (!currentSettings) return;
+      document.getElementById('controlTab').classList.toggle('active', settingsTab === 'control');
+      document.getElementById('alertTab').classList.toggle('active', settingsTab === 'alert');
+      settingsFields.replaceChildren();
+      fieldSpecs[settingsTab].forEach(([key, title, unit]) => {
+        const label = document.createElement('label');
+        label.className = 'field';
+        label.textContent = title;
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.step = ['fan_on', 'fan_off', 'temp_min', 'temp_max', 'humidity_min', 'humidity_max'].includes(key) ? '0.1' : '1';
+        input.required = true;
+        input.name = key;
+        input.value = currentSettings[settingsTab][key];
+        const small = document.createElement('small');
+        small.textContent = unit;
+        label.append(input, small);
+        settingsFields.appendChild(label);
+      });
+    }
+
+    function captureSettingsTab() {
+      if (!currentSettings) return;
+      for (const [key] of fieldSpecs[settingsTab]) {
+        const el = settingsForm.elements.namedItem(key);
+        if (el && el.value !== '') currentSettings[settingsTab][key] = Number(el.value);
+      }
+    }
+
+    function changeSettingsTab(tab) {
+      captureSettingsTab();
+      settingsTab = tab;
+      settingsMessage.textContent = '';
+      renderSettings();
+    }
+    document.getElementById('controlTab').onclick = () => changeSettingsTab('control');
+    document.getElementById('alertTab').onclick = () => changeSettingsTab('alert');
+
+    async function loadSettings() {
+      try {
+        const response = await fetch('/settings', {cache: 'no-store'});
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        currentSettings = await response.json();
+        renderSettings();
+      } catch (error) {
+        settingsMessage.textContent = '載入失敗：' + error.message;
+      }
+    }
+
+    settingsForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      captureSettingsTab();
+      const button = document.getElementById('saveSettingsBtn');
+      button.disabled = true;
+      settingsMessage.textContent = '儲存中...';
+      try {
+        const response = await fetch('/settings', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(currentSettings)
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'HTTP ' + response.status);
+        currentSettings = body;
+        settingsMessage.textContent = '設定已存至 Mac；ESP32 會於連線後同步。';
+        renderSettings();
+      } catch (error) {
+        settingsMessage.textContent = '無法儲存：' + error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    function renderAlerts(alerts, fresh) {
+      const container = document.getElementById('alertItems');
+      container.replaceChildren();
+      if (!fresh) {
+        container.textContent = '資料未更新，無法判定目前環境是否正常。';
+        return;
+      }
+      if (!alerts || alerts.length === 0) {
+        container.textContent = '目前沒有超出警報門檻的項目。';
+        return;
+      }
+      alerts.forEach(item => {
+        const entry = document.createElement('div');
+        entry.className = 'alert-item';
+        entry.textContent = `${item.message}：${item.value} ${item.unit}（設定門檻 ${item.threshold} ${item.unit}）`;
+        container.appendChild(entry);
+      });
+    }
+
     const readings = [];
     const chart = document.getElementById('tdsChart');
     const ctx = chart.getContext('2d');
@@ -253,6 +401,7 @@
           } else status('', '時間資料無效');
         } else status('', '等待 ESP32 資料');
         sensorFresh = !stale;
+        renderAlerts(d.alerts, !stale);
         document.getElementById('modeActual').textContent = 'ESP32 實際模式：' + (stale ? '資料過期' : (d.control_mode || '--'));
         paintControls();
         outputState('ledState', d.led_state, stale);
@@ -262,11 +411,13 @@
         console.error('Fetch failed:', err);
         status('offline', 'Flask 連線失敗');
         sensorFresh = false; paintControls();
+        renderAlerts([], false);
         ['ledState','fanState','pumpState'].forEach(id => outputState(id, null, true));
       }
     }
     refresh();
     refreshControl();
+    loadSettings();
     setInterval(refresh, UPDATE_INTERVAL);
     setInterval(refreshControl, 3000);
     window.addEventListener('resize', drawChart);
