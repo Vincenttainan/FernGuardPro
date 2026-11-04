@@ -22,3 +22,9 @@ Thumbs.db
 
 # Temporary/log files
 *.log
+
+# SQLite database
+fernguard.db
+fernguard.db-journal
+fernguard.db-wal
+fernguard.db-shm

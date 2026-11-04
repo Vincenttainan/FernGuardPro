@@ -53,6 +53,9 @@
     .alert-item { padding:12px 14px; border:1px solid #efd5be; border-radius:10px; background:#fff7ee; margin-top:8px; color:#8e4e14; font-size:13px; }
     .ok-text { color:var(--green); font-size:13px; }
     .chart { height:260px; margin-top:18px; }
+    .history-controls { display:flex; gap:10px; flex-wrap:wrap; }
+    .history-controls label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--muted); }
+    .history-controls select { border:1px solid var(--line); border-radius:9px; padding:9px; background:#fff; color:var(--ink); font:inherit; font-size:13px; }
     canvas { width:100%; height:100%; display:block; }
     .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:18px; padding-top:17px; border-top:1px solid var(--line); }
     .stat { font-size:20px; color:var(--green); font-weight:650; margin-top:6px; font-variant-numeric:tabular-nums; }
@@ -124,9 +127,35 @@
       </form>
     </section>
 
-    <section class="panel"><div class="panel-head"><div><h3>TDS 水質變化趨勢</h3><div class="small">僅記錄本次開啟網頁期間的新資料，最多 120 筆；重新整理會清空。</div></div><div class="small">Live · ppm（估算）</div></div>
-      <div class="chart"><canvas id="tdsChart" aria-label="TDS 變化圖表"></canvas></div>
-      <div class="stats"><div><div class="small">最低值</div><div class="stat" id="tdsMin">--</div></div><div><div class="small">平均值</div><div class="stat" id="tdsAvg">--</div></div><div><div class="small">最高值</div><div class="stat" id="tdsMax">--</div></div></div>
+    <section class="panel" id="historyPanel">
+      <div class="panel-head">
+        <div><h3>歷史環境趨勢</h3><div class="small">SQLite 最多保留最近 7 天，每 30 秒記錄一筆。圖表依時段彙整，統計值使用原始紀錄。</div></div>
+        <div class="history-controls">
+          <label>監測項目
+            <select id="historyMetric">
+              <option value="temperature">空氣溫度 (°C)</option>
+              <option value="humidity">空氣濕度 (%)</option>
+              <option value="light_raw">環境光照 (ADC)</option>
+              <option value="soil_raw">土壤濕度 (ADC)</option>
+              <option value="tds_ppm">TDS 水質 (估算 ppm)</option>
+            </select>
+          </label>
+          <label>時間範圍
+            <select id="historyHours">
+              <option value="1">最近 1 小時</option>
+              <option value="24" selected>最近 24 小時</option>
+              <option value="168">最近 7 天</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="chart"><canvas id="historyChart" aria-label="歷史環境變化曲線"></canvas></div>
+      <div class="small" id="historyMessage" role="status">正在載入歷史紀錄…</div>
+      <div class="stats">
+        <div><div class="small">最低值</div><div class="stat" id="historyMin">--</div></div>
+        <div><div class="small">平均值</div><div class="stat" id="historyAvg">--</div></div>
+        <div><div class="small">最高值</div><div class="stat" id="historyMax">--</div></div>
+      </div>
     </section>
 
     <section class="panel"><h3>系統資訊</h3><div class="row"><span>控制器</span><span>ESP32 · AUTO / MANUAL</span></div><div class="row"><span>資料傳輸</span><span>Wi-Fi / HTTP POST</span></div><div class="row"><span>最後接收時間</span><span id="lastUpdate">--</span></div><div class="row"><span>TDS 輸出電壓</span><span id="tdsVoltage">--</span></div><div class="row"><span>設備狀態性質</span><span>最近一次回報，非實體開關回授</span></div></section>
@@ -135,8 +164,6 @@
   <script>
     const UPDATE_INTERVAL = 2000;
     const OFFLINE_TIMEOUT = 15000;
-    const MAX_HISTORY = 120;
-    let lastSampleTimestamp = null;
     let commandState = null;
     let sensorFresh = false;
     let sendingCommand = false;
@@ -300,9 +327,11 @@
       });
     }
 
-    const readings = [];
-    const chart = document.getElementById('tdsChart');
-    const ctx = chart.getContext('2d');
+    // SQLite 歷史曲線
+    const historyCanvas = document.getElementById('historyChart');
+    const historyCtx = historyCanvas.getContext('2d');
+    let historyPoints = [];
+    let historyBusy = false;
 
     function fmt(value, digits = 1) {
       if (value === null || value === undefined || value === '') return '--';
@@ -324,58 +353,79 @@
         el.textContent = value ? 'ON · 開啟' : 'OFF · 關閉';
       }
     }
-    function drawChart() {
-      const r = chart.getBoundingClientRect();
-      if (!r.width || !r.height) return;
+    function drawHistoryChart() {
+      const rect = historyCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const dpr = window.devicePixelRatio || 1;
-      chart.width = Math.round(r.width * dpr);
-      chart.height = Math.round(r.height * dpr);
+      historyCanvas.width = Math.round(rect.width * dpr);
+      historyCanvas.height = Math.round(rect.height * dpr);
+      const ctx = historyCtx;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, r.width, r.height);
-      const left = 50, right = r.width - 15, top = 16, bottom = r.height - 32;
-      const w = right - left, h = bottom - top;
-      if (!readings.length) {
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      const left = 56, right = rect.width - 16, top = 14, bottom = rect.height - 36;
+      const w = Math.max(1, right - left), h = bottom - top;
+      if (!historyPoints.length) {
         ctx.fillStyle = '#718176'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('等待 TDS 感測資料…', r.width / 2, r.height / 2); return;
+        ctx.fillText('所選期間沒有歷史紀錄', rect.width / 2, rect.height / 2);
+        return;
       }
-      const values = readings.map(x => x.value);
-      const min = Math.min(...values), max = Math.max(...values);
-      const pad = Math.max((max - min) * .2, 10);
-      const lo = Math.max(0, min - pad), hi = max + pad;
-      const x = i => readings.length === 1 ? left + w / 2 : left + w * i / (readings.length - 1);
-      const y = v => bottom - h * (v - lo) / Math.max(hi - lo, 1);
+      const values = historyPoints.map(x => x.value);
+      const loValue = Math.min(...values), hiValue = Math.max(...values);
+      const pad = Math.max((hiValue - loValue) * .12, 1);
+      const lo = loValue - pad, hi = hiValue + pad;
+      const x0 = new Date(historyPoints[0].timestamp).getTime();
+      const x1 = new Date(historyPoints[historyPoints.length - 1].timestamp).getTime();
+      const toX = p => x0 === x1 ? left + w / 2 : left + w * (new Date(p.timestamp).getTime() - x0) / (x1 - x0);
+      const toY = v => bottom - h * (v - lo) / (hi - lo);
       ctx.font = '11px sans-serif'; ctx.textAlign = 'right';
       for (let i = 0; i <= 4; i++) {
-        const yy = top + h * i / 4;
-        ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(right, yy);
+        const y = top + h * i / 4;
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y);
         ctx.strokeStyle = '#e0e9e2'; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = '#718176'; ctx.fillText((hi - (hi - lo) * i / 4).toFixed(0), left - 8, yy + 4);
+        ctx.fillStyle = '#718176';
+        ctx.fillText((hi - (hi - lo) * i / 4).toFixed(1), left - 8, y + 4);
       }
-      ctx.strokeStyle = '#216b4b'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.beginPath();
-      readings.forEach((v, i) => { if (i === 0) ctx.moveTo(x(i), y(v.value)); else ctx.lineTo(x(i), y(v.value)); });
-      ctx.stroke();
-      const i = readings.length - 1;
-      ctx.beginPath(); ctx.arc(x(i), y(readings[i].value), 4, 0, 2 * Math.PI); ctx.fillStyle = '#216b4b'; ctx.fill();
-      const labels = [0, Math.floor(i / 2), i];
-      labels.forEach((idx, pos) => {
-        const d = new Date(readings[idx].time);
-        const t = Number.isNaN(d.getTime()) ? '--' : d.toLocaleTimeString('zh-TW', { hour12: false });
-        ctx.textAlign = pos === 0 ? 'left' : pos === 2 ? 'right' : 'center';
-        ctx.fillStyle = '#718176'; ctx.fillText(t, x(idx), r.height - 8);
+      ctx.beginPath(); ctx.strokeStyle = '#216b4b'; ctx.lineWidth = 2.5;
+      historyPoints.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(toX(p), toY(p.value));
+        else ctx.lineTo(toX(p), toY(p.value));
+      });
+      if (historyPoints.length === 1) {
+        const p = historyPoints[0];
+        ctx.arc(toX(p) + 0.01, toY(p.value), 3, 0, 2 * Math.PI);
+        ctx.fillStyle = '#216b4b'; ctx.fill();
+      } else ctx.stroke();
+      const indexes = [...new Set([0, Math.floor((historyPoints.length - 1) / 2), historyPoints.length - 1])];
+      indexes.forEach((idx, i) => {
+        const d = new Date(historyPoints[idx].timestamp);
+        const longRange = document.getElementById('historyHours').value !== '1';
+        const label = longRange ? d.toLocaleString('zh-TW', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false }) : d.toLocaleTimeString('zh-TW', { hour:'2-digit', minute:'2-digit', hour12:false });
+        ctx.textAlign = i === 0 ? 'left' : i === indexes.length - 1 ? 'right' : 'center';
+        ctx.fillStyle = '#718176'; ctx.fillText(label, toX(historyPoints[idx]), rect.height - 7);
       });
     }
-    function addTDS(value, stamp) {
-      if (!stamp || stamp === lastSampleTimestamp || value === null || value === undefined) return;
-      const n = Number(value);
-      if (!Number.isFinite(n)) return;
-      readings.push({ value:n, time:stamp });
-      lastSampleTimestamp = stamp;
-      if (readings.length > MAX_HISTORY) readings.shift();
-      const values = readings.map(x => x.value);
-      document.getElementById('tdsMin').textContent = Math.min(...values).toFixed(1);
-      document.getElementById('tdsMax').textContent = Math.max(...values).toFixed(1);
-      document.getElementById('tdsAvg').textContent = (values.reduce((a,b)=>a+b,0)/values.length).toFixed(1);
-      drawChart();
+
+    async function loadHistory() {
+      if (historyBusy) return;
+      historyBusy = true;
+      const metric = document.getElementById('historyMetric').value;
+      const hours = document.getElementById('historyHours').value;
+      const notice = document.getElementById('historyMessage');
+      try {
+        const res = await fetch('/history/chart?metric=' + encodeURIComponent(metric) + '&hours=' + encodeURIComponent(hours), { cache:'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const result = await res.json();
+        historyPoints = (result.points || []).filter(p => p.value !== null && Number.isFinite(Number(p.value))).map(p => ({timestamp:p.timestamp, value:Number(p.value)}));
+        const stats = result.stats || {};
+        document.getElementById('historyMin').textContent = fmt(stats.minimum, 2);
+        document.getElementById('historyAvg').textContent = fmt(stats.average, 2);
+        document.getElementById('historyMax').textContent = fmt(stats.maximum, 2);
+        notice.textContent = '資料筆數：' + (stats.count || 0) + '；曲線點數：' + historyPoints.length + '（依時間彙整）';
+        drawHistoryChart();
+      } catch (err) {
+        console.error('History query failed:', err);
+        notice.textContent = '讀取歷史資料失敗，請確認 Flask 已更新並重新啟動。';
+      } finally { historyBusy = false; }
     }
     async function refresh() {
       try {
@@ -397,7 +447,6 @@
             const age = Date.now() - date.getTime();
             stale = age > OFFLINE_TIMEOUT || age < -5000;
             status(stale ? 'offline' : 'online', stale ? '感測資料未更新' : 'ESP32 資料正常');
-            if (!stale) addTDS(d.tds_ppm, d.last_update);
           } else status('', '時間資料無效');
         } else status('', '等待 ESP32 資料');
         sensorFresh = !stale;
@@ -420,8 +469,11 @@
     loadSettings();
     setInterval(refresh, UPDATE_INTERVAL);
     setInterval(refreshControl, 3000);
-    window.addEventListener('resize', drawChart);
-    drawChart();
+    document.getElementById('historyMetric').addEventListener('change', loadHistory);
+    document.getElementById('historyHours').addEventListener('change', loadHistory);
+    window.addEventListener('resize', drawHistoryChart);
+    loadHistory();
+    setInterval(loadHistory, 30000);
   </script>
 </body>
 </html>

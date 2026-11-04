@@ -5,7 +5,9 @@ Local LAN demo only: no authentication; do not expose to the internet.
 import json
 import math
 import os
-from datetime import datetime, timezone
+import sqlite3
+import time
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from threading import Lock
 
@@ -14,6 +16,10 @@ from flask import Flask, jsonify, render_template, request
 app = Flask(__name__)
 lock = Lock()
 SETTINGS_PATH = Path(__file__).resolve().parent / "settings.json"
+DATABASE_PATH = Path(__file__).resolve().parent / "fernguard.db"
+HISTORY_INTERVAL = 30  # 每 30 秒保存一筆；即時 /data 仍每次 POST 更新
+RETENTION_DAYS = 7  # 資料庫只保留最近七天
+last_history_save = None
 
 DEFAULT_CONTROL = {
     "light_on": 500, "light_off": 600,
@@ -141,6 +147,187 @@ def active_alerts(data, thresholds):
     return result
 
 
+# ==================== SQLite 歷史資料庫 ====================
+
+def connect_db():
+    """每次操作獨立連線，避免跨執行緒重複使用連線。"""
+    conn = sqlite3.connect(str(DATABASE_PATH), timeout=5)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    """建立資料表；資料庫已存在時不會刪除舊資料。"""
+    conn = connect_db()
+    try:
+        with conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS sensor_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    temperature REAL NOT NULL,
+                    humidity REAL NOT NULL,
+                    light_raw INTEGER NOT NULL,
+                    soil_raw INTEGER NOT NULL,
+                    tds_raw INTEGER,
+                    tds_voltage REAL,
+                    tds_ppm REAL,
+                    control_mode TEXT,
+                    led_state INTEGER,
+                    fan_state INTEGER,
+                    pump_state INTEGER,
+                    pump_cycles INTEGER
+                )
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_sensor_history_timestamp
+                ON sensor_history(timestamp)
+            """)
+            purge_old_history(conn)
+    finally:
+        conn.close()
+
+
+
+def purge_old_history(conn):
+    """刪除超過 7 天的紀錄。支援既有帶時區的 ISO 時間格式。"""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)).timestamp()
+    conn.execute(
+        "DELETE FROM sensor_history WHERE CAST(strftime('%s', timestamp) AS INTEGER) < ?",
+        (int(cutoff),)
+    )
+
+
+def save_history_if_due(snapshot):
+    """呼叫端需持有 lock；只儲存完整的感測資料。"""
+    global last_history_save
+
+    now = time.monotonic()
+    if last_history_save is not None and now - last_history_save < HISTORY_INTERVAL:
+        return
+
+    required = ("temperature", "humidity", "light_raw", "soil_raw")
+    if not all(type(snapshot.get(k)) in (int, float) and
+               math.isfinite(snapshot[k]) for k in required):
+        return
+
+    fields = (
+        "timestamp", "temperature", "humidity", "light_raw", "soil_raw",
+        "tds_raw", "tds_voltage", "tds_ppm", "control_mode",
+        "led_state", "fan_state", "pump_state", "pump_cycles"
+    )
+    values = [snapshot["last_update"]] + [snapshot.get(k) for k in fields[1:]]
+    for i in (10, 11, 12):  # 將布林狀態儲存成 SQLite 整數
+        values[i] = None if values[i] is None else int(values[i])
+
+    conn = connect_db()
+    try:
+        with conn:
+            purge_old_history(conn)
+            conn.execute(
+                "INSERT INTO sensor_history ({}) VALUES ({})".format(
+                    ", ".join(fields), ", ".join("?" for _ in fields)
+                ),
+                values
+            )
+        last_history_save = now  # 確定成功寫入才更新時間
+    finally:
+        conn.close()
+
+
+@app.route("/history", methods=["GET"])
+def get_history():
+    """回傳最近 N 筆歷史紀錄，時間由舊到新。"""
+    try:
+        limit = int(request.args.get("limit", "100"))
+    except (TypeError, ValueError):
+        return jsonify(error="limit must be an integer"), 400
+    if not 1 <= limit <= 1000:
+        return jsonify(error="limit must be between 1 and 1000"), 400
+
+    try:
+        conn = connect_db()
+        try:
+            rows = conn.execute("""
+                SELECT * FROM sensor_history
+                WHERE CAST(strftime('%s', timestamp) AS INTEGER) >= ?
+                ORDER BY id DESC LIMIT ?
+            """, (int((datetime.now(timezone.utc) - timedelta(days=7)).timestamp()), limit)).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        app.logger.exception("Could not read sensor history")
+        return jsonify(error="History database unavailable"), 500
+
+    return jsonify([dict(row) for row in reversed(rows)])
+
+
+# ==================== 歷史圖表 API（最多 7 天） ====================
+
+HISTORY_METRICS = {
+    "temperature": "temperature",
+    "humidity": "humidity",
+    "light_raw": "light_raw",
+    "soil_raw": "soil_raw",
+    "tds_ppm": "tds_ppm",
+}
+
+@app.route("/history/chart", methods=["GET"])
+def history_chart():
+    """回傳所選期間的圖表點，以及原始紀錄的 min/max/avg 統計。"""
+    metric = request.args.get("metric", "temperature")
+    if metric not in HISTORY_METRICS:
+        return jsonify(error="Unsupported metric"), 400
+    try:
+        hours = int(request.args.get("hours", "24"))
+    except (ValueError, TypeError):
+        return jsonify(error="Invalid hours"), 400
+    if hours not in (1, 24, 168):
+        return jsonify(error="Choose 1, 24 or 168 hours"), 400
+
+    # 欄位名來自固定白名單，所有數值仍用 SQL 參數。
+    column = HISTORY_METRICS[metric]
+    cutoff = int((datetime.now(timezone.utc) - timedelta(hours=hours)).timestamp())
+    # 約 180 個分時點，確保七天圖表不會傳回數萬筆資料。
+    bucket_seconds = max(30, (hours * 3600 + 179) // 180)
+    condition = (
+        "CAST(strftime('%s', timestamp) AS INTEGER) >= ? "
+        "AND CAST(strftime('%s', timestamp) AS INTEGER) <= ? "
+        "AND " + column + " IS NOT NULL"
+    )
+    now_epoch = int(datetime.now(timezone.utc).timestamp())
+    try:
+        conn = connect_db()
+        try:
+            summary = conn.execute(
+                "SELECT MIN(" + column + ") AS minimum, MAX(" + column + ") AS maximum, "
+                "AVG(" + column + ") AS average, COUNT(*) AS count "
+                "FROM sensor_history WHERE " + condition,
+                (cutoff, now_epoch)
+            ).fetchone()
+            rows = conn.execute(
+                "SELECT (CAST(strftime('%s', timestamp) AS INTEGER) / ?) * ? AS bucket, "
+                "AVG(" + column + ") AS value "
+                "FROM sensor_history WHERE " + condition + " "
+                "GROUP BY bucket ORDER BY bucket ASC",
+                (bucket_seconds, bucket_seconds, cutoff, now_epoch)
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        app.logger.exception("History chart query failed")
+        return jsonify(error="History database unavailable"), 500
+
+    return jsonify({
+        "metric": metric, "hours": hours,
+        "points": [{"timestamp": datetime.fromtimestamp(r["bucket"], timezone.utc).isoformat(),
+                    "value": r["value"]} for r in rows],
+        "stats": dict(summary),
+        "sample_interval_seconds": HISTORY_INTERVAL,
+        "retention_days": RETENTION_DAYS
+    })
+
+
 @app.route("/", methods=["GET"])
 def index():
     return render_template("index.html")
@@ -172,6 +359,11 @@ def receive_sensor():
     updates["last_update"] = datetime.now().astimezone().isoformat(timespec="seconds")
     with lock:
         sensor_data.update(updates)
+        try:
+            save_history_if_due(sensor_data.copy())
+        except sqlite3.Error:
+            # 資料庫故障不影響即時監測及 ESP32 控制。
+            app.logger.exception("Failed to save sensor history")
     return jsonify(status="ok")
 
 
@@ -258,8 +450,11 @@ def device_control():
     return app.response_class(wire, mimetype="text/plain")
 
 
+init_db()
+
 if __name__ == "__main__":
     print("FernGuard Pro: http://127.0.0.1:5001")
     print("ESP32 POST: http://<Mac-IP>:5001/sensor")
     print("Settings persisted at:", SETTINGS_PATH)
+    print("SQLite history at:", DATABASE_PATH)
     app.run(host="0.0.0.0", port=5001, debug=False)
