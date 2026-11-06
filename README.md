@@ -38,6 +38,7 @@ Smart Greenhouse Monitoring for High-Value Crops
 
 | 頁面 | 功能 |
 |------|------|
+| 3D 溫室（登入後首頁） | 以 3D 場景逐座呈現溫室，每個節點是一座苗床：狀態燈、葉色、LED／風扇／水泵動畫反映即時狀態，告警時屋頂警示燈旋轉。點擊苗床（或數字鍵 1–9）飛近並滑出環境數值面板；右滑／滑鼠右鍵／→ 切換到下一座，左滑／← 上一座；可切換白天／夜晚 |
 | 總覽 | KPI（在線節點、進行中告警、嚴重告警）、依溫室分組的節點卡片、24 小時迷你曲線、進行中告警 |
 | 節點詳情 | 5 項即時數值、AUTO/MANUAL 切換、LED／風扇／水泵操作、告警、歷史曲線（門檻線＋告警時段＋資料表）、自動控制門檻、系統資訊、操作紀錄 |
 | 告警中心 | 依狀態／嚴重度／溫室篩選、確認、事件時間軸 |
@@ -71,7 +72,7 @@ FernGuardPro/
 │   ├── scripts/     seed_demo.py（示範資料）、migrate_legacy.py（匯入舊版資料）
 │   └── tests/       pytest
 ├── tools/simulator.py  多節點 ESP32 模擬器
-└── web/             React + Vite + TypeScript 前端
+└── web/             React + Vite + TypeScript 前端（3D 場景在 web/src/world，使用 three.js + React Three Fiber）
 ```
 
 ## 六、安裝與執行

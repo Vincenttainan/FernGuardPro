@@ -11,6 +11,7 @@ import { DevicesTab } from './pages/settings/DevicesTab';
 import { GreenhousesTab } from './pages/settings/GreenhousesTab';
 import { NotificationsTab } from './pages/settings/NotificationsTab';
 import { SettingsLayout } from './pages/settings/SettingsLayout';
+import { WorldPage } from './world/WorldPage';
 
 /**
  * 路由表。除了 /login 以外都需要登入。
@@ -27,7 +28,9 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { index: true, element: <Navigate to="/overview" replace /> },
+      { index: true, element: <Navigate to="/world" replace /> },
+      // 3D 溫室世界（three.js 場景在頁面內延遲載入）
+      { path: 'world', element: <WorldPage /> },
       { path: 'overview', element: <OverviewPage /> },
       { path: 'devices/:deviceId', element: <DevicePage /> },
       { path: 'alerts', element: <AlertsPage /> },

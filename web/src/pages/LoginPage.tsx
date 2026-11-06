@@ -14,7 +14,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   const next = params.get('next');
-  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/overview';
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/world';
 
   if (user) return <Navigate to={target} replace />;
 

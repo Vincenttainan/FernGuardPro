@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
 import { useAlertNotifier } from '../../hooks/useAlertNotifier';
 import styles from './AppShell.module.css';
@@ -8,12 +8,14 @@ export function AppShell() {
   const navigate = useNavigate();
   const notifier = useAlertNotifier();
   const active = notifier.activeCount;
+  // 3D 世界佔滿標題列以下的整個視窗
+  const fullBleed = useLocation().pathname.startsWith('/world');
 
   return (
-    <div className={styles.shell}>
+    <div className={`${styles.shell} ${fullBleed ? styles.fullBleed : ''}`}>
       <header className={styles.header}>
         <div className={styles.inner}>
-          <NavLink to="/overview" className={styles.brand}>
+          <NavLink to="/world" className={styles.brand}>
             <img src="/favicon.svg" alt="" width={32} height={32} />
             <span>
               FernGuard Pro
@@ -21,6 +23,9 @@ export function AppShell() {
             </span>
           </NavLink>
           <nav className={styles.nav} aria-label="主選單">
+            <NavLink to="/world" className={({ isActive }) => (isActive ? styles.active : '')}>
+              3D 溫室
+            </NavLink>
             <NavLink to="/overview" className={({ isActive }) => (isActive ? styles.active : '')}>
               總覽
             </NavLink>
@@ -60,7 +65,7 @@ export function AppShell() {
       <main className={styles.main}>
         <Outlet />
       </main>
-      <footer className={styles.footer}>FernGuard Pro · 高價值作物溫室智慧監測系統</footer>
+      {!fullBleed && <footer className={styles.footer}>FernGuard Pro · 高價值作物溫室智慧監測系統</footer>}
     </div>
   );
 }

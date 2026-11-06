@@ -92,6 +92,18 @@
   margin: 0 auto;
   padding: var(--space-6);
 }
+.fullBleed {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+.fullBleed .main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+}
 .footer {
   text-align: center;
   font-size: var(--text-xs);
