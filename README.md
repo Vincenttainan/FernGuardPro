@@ -1,449 +1,144 @@
-
 # 🌿 FernGuard Pro
 
-智慧植物環境監測與自動控制系統  
-Smart Plant Monitoring and Control System
+高價值作物溫室智慧監測系統
+Smart Greenhouse Monitoring for High-Value Crops
 
-## 📖 一、專案介紹
+## 一、專案介紹
 
-**FernGuard Pro** 是一套以 ESP32 為核心，結合感測器、Python Flask、SQLite 資料庫及網頁介面的智慧植物環境監測與自動控制系統。
+蘭花、草莓、香草等高價值作物對溫度、濕度、光照、介質含水量與養液濃度都很敏感，異常持續數小時就可能造成整批損失。
 
-本專案旨在透過物聯網（Internet of Things, IoT）技術，實現植物生長環境的即時監測、自動化設備控制、環境異常警報及歷史資料分析。
+**FernGuard Pro** 以多台 ESP32 作為溫室感測節點，透過 Flask 後端與 React 網站，讓使用者：
 
-使用者可以透過網頁遠端查看環境資訊、調整控制門檻，以及切換自動或手動控制模式。
+- **遠端即時掌握**：一個畫面總覽多座溫室、多個節點的環境數值與連線狀態
+- **異常即時告警**：持續時間判定、嚴重等級、確認／恢復流程，並推播到 Telegram 與瀏覽器
+- **降低損耗**：依作物套用設定檔、AUTO 自動控制、MANUAL 遠端介入
+- **可追溯**：歷史曲線（標示告警時段）、告警事件紀錄、操作紀錄
 
-本專案為課程期中實作，未來預計在期末專案 **FernGuard Pro Max** 中進一步擴充功能。
+詳細設計見 [docs/實作計畫.md](docs/實作計畫.md)。
 
----
+## 二、系統架構
 
-## ✨ 二、主要功能
-
-### 2.1 環境資料監測
-
-系統使用四種感測器，監測五項環境數據。
-
-| 感測器 | 監測項目 | GPIO |
-|---|---|---|
-| DHT22 | 空氣溫度 | 15 |
-| DHT22 | 空氣濕度 | 15 |
-| Grove Light Sensor | 環境光照 | 34 |
-| Keyes Moisture Sensor | 土壤濕度 | 35 |
-| Gravity TDS Sensor | 水質 TDS | 32 |
-
-ESP32 約每 2 秒讀取並傳送一次感測資料。
-
-其中：
-
-- 光照強度以 ADC 原始數值表示。
-- 土壤濕度以 ADC 原始數值表示。
-- TDS 以估算的 ppm 數值表示，尚未經過標準溶液校正。
-
-### 2.2 OLED 即時資訊顯示
-
-使用 Seeed OLED 顯示器，即時呈現感測器資訊。
-
-即使沒有開啟網頁，也可以直接從 OLED 查看環境數據。
-
-### 2.3 自動控制模式（AUTO Mode）
-
-系統根據環境數據與設定門檻，自動控制以下設備：
-
-| 輸出設備 | GPIO | 功能 |
-|---|---|---|
-| 補光 LED | 25 | 光照不足時開啟 |
-| 風扇 Relay | 26 | 溫度過高時啟動 |
-| 水泵 Relay | 27 | 土壤乾燥時啟動 |
-
-自動控制包含：
-
-- 光照門檻與遲滯控制。
-- 溫度門檻與遲滯控制。
-- 土壤乾燥連續判斷。
-- 水泵單次運轉時間限制。
-- 水泵冷卻時間。
-- 水泵啟動次數限制。
-
-水泵具有額外安全限制，避免因感測異常或連續觸發而長時間運轉。
-
-### 2.4 手動控制模式（MANUAL Mode）
-
-使用者可以透過網頁切換 AUTO／MANUAL 模式。
-
-在 MANUAL 模式下，可以操作：
-
-- 補光 LED 開啟與關閉。
-- 風扇 Relay 開啟與關閉。
-- 水泵 Relay 單次觸發。
-
-水泵手動控制仍受到安全限制，不提供無限制持續運轉功能。
-
-### 2.5 自訂自動控制門檻
-
-使用者可以透過網頁調整：
-
-| 設定項目 | 預設值 |
-|---|---|
-| 補光燈開啟門檻 | ADC < 500 |
-| 補光燈關閉門檻 | ADC > 600 |
-| 風扇啟動溫度 | 30°C |
-| 風扇關閉溫度 | 28°C |
-| 土壤乾燥門檻 | ADC < 500 |
-| 水泵運轉時間 | 2 秒 |
-| 水泵冷卻時間 | 60 秒 |
-| 水泵最大啟動次數 | 3 次／ESP32 開機週期 |
-
-系統會驗證設定數值，避免不合理的控制參數。
-
-### 2.6 環境異常警報
-
-環境警報門檻與自動控制門檻分開設定。
-
-| 監測項目 | 預設警報條件 |
-|---|---|
-| 空氣溫度 | 低於 15°C 或高於 35°C |
-| 空氣濕度 | 低於 30% 或高於 85% |
-| 環境光照 | ADC < 300 |
-| 土壤濕度 | ADC < 300 |
-
-當感測數值超出警報範圍時，網頁會顯示對應的環境警報。
-
-環境警報在 AUTO 與 MANUAL 模式下皆可使用，且不會直接改變設備控制狀態。
-
-TDS 目前僅用於監測與紀錄，不作為水質異常警報的判斷依據。
-
-### 2.7 設定保存與恢復
-
-系統支援設定持久化：
-
-- Flask 將自動控制門檻與環境警報門檻保存至 `settings.json`。
-- ESP32 使用 Preferences（NVS）保存最後一組有效的自動控制參數。
-- 重新啟動 Flask 後，原本設定仍然保留。
-- ESP32 重新啟動後，可以恢復已保存的控制門檻。
-
-### 2.8 SQLite 歷史資料庫
-
-系統使用 SQLite 保存歷史感測資料。
-
-| 項目 | 設定 |
-|---|---|
-| 即時資料更新 | 約每 2 秒 |
-| 歷史資料儲存 | 約每 30 秒 |
-| 資料保留期限 | 最近 7 天 |
-| 資料庫檔案 | `fernguard.db` |
-
-歷史紀錄包含：
-
-- 時間
-- 空氣溫度
-- 空氣濕度
-- 環境光照
-- 土壤濕度
-- TDS
-- 控制模式
-- LED、風扇、水泵狀態
-
-超過 7 天的歷史紀錄會由系統定期清除。
-
-### 2.9 歷史資料視覺化
-
-網頁提供五項環境數據的歷史趨勢圖。
-
-使用者可以選擇：
-
-- 最近 1 小時
-- 最近 24 小時
-- 最近 7 天
-
-並查看所選期間的：
-
-- 最高值（Maximum）
-- 最低值（Minimum）
-- 平均值（Average）
-
----
-
-## 🏗️ 三、系統架構
-
-FernGuard Pro 採用三層式架構：
-
-```text
-┌──────────────────────────────┐
-│         ESP32                │
-│                              │
-│  DHT22 / Light / Soil / TDS  │
-│              ↓               │
-│       Sensor Reading         │
-│              ↓               │
-│     Automatic Control        │
-│              ↓               │
-│   LED / Fan / Water Pump     │
-│                              │
-│       OLED Display           │
-└──────────────┬───────────────┘
-               │
-               │ Wi-Fi / HTTP
-               │
-┌──────────────▼───────────────┐
-│        Python Flask          │
-│                              │
-│  Receive Sensor Data         │
-│  Device Control API          │
-│  Threshold Settings          │
-│  Alert Evaluation            │
-│              ↓               │
-│        SQLite Database       │
-│        settings.json         │
-└──────────────┬───────────────┘
-               │
-               │ HTTP / JSON
-               │
-┌──────────────▼───────────────┐
-│       Web Dashboard          │
-│                              │
-│  Real-Time Monitoring        │
-│  AUTO / MANUAL Control       │
-│  Threshold Configuration     │
-│  Environmental Alerts        │
-│  Historical Data Charts      │
-│  Statistics                  │
-└──────────────────────────────┘
+```
+ 溫室 A／B                               ┌────────── Flask（:5001）──────────┐
+┌──────────────────────┐  POST telemetry │ api/      裝置 API・網頁 API・相容層 │
+│ ESP32 gh-a-01（實體） │ ───────────────▶│ services/ telemetry・control・告警   │
+│ 模擬節點 × 5          │ ◀─────────────── │ repositories/（SQLAlchemy）          │
+└──────────────────────┘  GET control CSV │ 背景工作：離線偵測・資料清理          │
+   X-Device-Key 驗證                       └──────┬───────────────▲──────────────┘
+                                                  ▼               │ /api/v1（JSON）
+                                     SQLite（WAL）            React SPA（web/dist）
+                                     server/instance/         總覽・節點・告警・設定
 ```
 
-ESP32 負責感測器讀取與設備控制。
+- ESP32 只主動連線（每 1 秒輪詢指令、每 2 秒上傳資料），不需要固定 IP。多台 ESP32 燒錄同一份程式，只有 `secrets.h` 不同。
+- 水泵安全限制由 ESP32 端硬性把關，網站或伺服器設定無法突破。
+- DEMO 時只執行 Flask，它同時提供 API 與建置好的前端。
 
-Flask 負責接收資料、保存設定、存取歷史資料及提供控制介面。
+## 三、主要功能
 
-HTML 網頁負責資料展示與使用者操作。
+| 頁面 | 功能 |
+|------|------|
+| 總覽 | KPI（在線節點、進行中告警、嚴重告警）、依溫室分組的節點卡片、24 小時迷你曲線、進行中告警 |
+| 節點詳情 | 5 項即時數值、AUTO/MANUAL 切換、LED／風扇／水泵操作、告警、歷史曲線（門檻線＋告警時段＋資料表）、自動控制門檻、系統資訊、操作紀錄 |
+| 告警中心 | 依狀態／嚴重度／溫室篩選、確認、事件時間軸 |
+| 設定 | 套用作物設定檔（先預覽差異）、告警規則編輯（可針對單一節點覆寫）、裝置管理（新增、重設金鑰）、通知管道測試 |
 
----
+**告警引擎**：超標持續一段時間才觸發（避免誤報）、回到解除門檻並維持 60 秒才恢復（遲滯）、裝置 60 秒未回報觸發離線告警、critical 未確認每 30 分鐘重複通知。
 
-## 🔧 四、硬體設備
+## 四、硬體
 
-### 4.1 控制器
+| 元件 | ESP32 GPIO | 說明 |
+|------|-----------|------|
+| DHT22 | 15 | 空氣溫度、濕度 |
+| Grove Light Sensor | 34 | 環境光照（ADC 原始值） |
+| Keyes Moisture Sensor | 35 | 土壤濕度（ADC 原始值，越低越乾） |
+| DFRobot Gravity TDS | 32 | 水質 TDS（估算 ppm，未校正） |
+| LED | 25 | 補光燈 |
+| Fan Relay | 26 | 風扇 |
+| Pump Relay | 27 | 水泵 |
+| Seeed OLED SDA／SCL | 21／22 | 現場顯示（第 8 行顯示裝置 ID） |
 
-- ESP32 Development Board
+## 五、專案結構
 
-### 4.2 感測器
-
-- DHT22 溫濕度感測器
-- Grove Light Sensor
-- Keyes Moisture Sensor
-- DFRobot Gravity TDS Sensor
-
-### 4.3 輸出設備
-
-- LED（模擬植物補光燈）
-- Relay Module × 2
-- Seeed OLED Display
-
-目前部分輸出設備以 Relay 與指示燈進行功能模擬，尚未全部完成實際植物培育環境下的負載測試。
-
-### 4.4 GPIO 接線表
-
-| 元件 | ESP32 GPIO |
-|---|---|
-| DHT22 | 15 |
-| Grove Light | 34 |
-| Soil Moisture | 35 |
-| TDS Sensor | 32 |
-| LED | 25 |
-| Fan Relay | 26 |
-| Pump Relay | 27 |
-| OLED SDA | 21 |
-| OLED SCL | 22 |
-
----
-
-## 💻 五、軟體技術
-
-| 技術 | 用途 |
-|---|---|
-| Arduino / C++ | ESP32 韌體 |
-| Wi-Fi | 區域網路連線 |
-| HTTP | ESP32 與 Flask 通訊 |
-| Python | 後端程式 |
-| Flask | Web Server / API |
-| SQLite | 歷史資料儲存 |
-| HTML | 網頁結構 |
-| CSS | 網頁設計 |
-| JavaScript | 前端互動與圖表 |
-
----
-
-## 📁 六、專案資料夾結構
-
-```text
+```
 FernGuardPro/
-│
-├── README.md
-├── .gitignore
-│
-├── esp32/
-│   └── fernguard/
-│       ├── fernguard.ino
-│       └── secrets.h
-│
-└── server/
-    ├── app.py
-    ├── settings.json
-    ├── fernguard.db
-    │
-    └── templates/
-        └── index.html
+├── requirements.txt / requirements-dev.txt   Python 套件（安裝在根目錄 .venv）
+├── docs/            實作計畫、API 規格、韌體協定、DEMO 腳本
+├── esp32/fernguard/ ESP32 韌體（fernguard.ino、secrets.example.h）
+├── server/
+│   ├── run.py       後端進入點
+│   ├── fernguard/   Flask 應用（api／services／repositories／domain／notifiers）
+│   ├── scripts/     seed_demo.py（示範資料）、migrate_legacy.py（匯入舊版資料）
+│   └── tests/       pytest
+├── tools/simulator.py  多節點 ESP32 模擬器
+└── web/             React + Vite + TypeScript 前端
 ```
 
-其中：
+## 六、安裝與執行
 
-- `secrets.h`：儲存 Wi-Fi 帳號、密碼及 Flask Server URL。
-- `settings.json`：儲存使用者自訂門檻。
-- `fernguard.db`：儲存 SQLite 歷史感測紀錄。
+需求：Python 3.11、Node.js 22 LTS（只在開發與建置前端時需要）、Arduino IDE（ESP32 開發板套件、DHT、SeeedOLED 程式庫）。
 
-上述三個檔案均屬於本機設定或資料，不應上傳至公開 GitHub Repository。
+### 6.1 Python 虛擬環境（所有 Python 指令都在 `.venv` 中執行）
 
----
-
-## 🚀 七、安裝與執行
-
-### 7.1 ESP32 韌體
-
-使用 Arduino IDE 開啟：
-
-```text
-esp32/fernguard/fernguard.ino
+```powershell
+py -3.11 -m venv .venv                  # 已存在可略過
+.\.venv\Scripts\Activate.ps1            # 若被擋：Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements-dev.txt
+copy server\.env.example server\.env    # 修改 ADMIN_PASSWORD、SECRET_KEY 等
 ```
 
-安裝對應的 ESP32 開發板套件及感測器、OLED 所需程式庫。
+### 6.2 建立示範資料並啟動
 
-在同一資料夾建立 `secrets.h`：
-
-```cpp
-#ifndef SECRETS_H
-#define SECRETS_H
-
-#define WIFI_SSID "YOUR_WIFI_SSID"
-#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
-
-#define SERVER_URL "http://YOUR_MAC_IP:5001/sensor"
-
-#endif
+```powershell
+python server/scripts/seed_demo.py      # ⚠️ 會重建資料庫；印出 gh-a-01 的裝置金鑰
+python server/run.py                    # http://127.0.0.1:5001（帳號 admin，密碼見 server/.env）
+python tools/simulator.py               # 另開終端機：5 個模擬節點，可輸入 heat／offline 等指令
 ```
 
-將內容替換成實際的 Wi-Fi 資訊與 Mac 區域網路 IP。
+### 6.3 前端
 
-接著選擇正確的 ESP32 開發板及連接埠，編譯並上傳程式。
-
-### 7.2 啟動 Flask
-
-進入伺服器資料夾：
-
-```bash
-cd server
+```powershell
+cd web
+npm ci
+npm run build      # 產生 web/dist，之後由 Flask 提供（DEMO 用）
+npm run dev        # 開發模式：http://localhost:5173（/api 自動轉給 Flask）
 ```
 
-安裝 Flask：
+### 6.4 ESP32
 
-```bash
-python3 -m pip install flask
+複製 `esp32/fernguard/secrets.example.h` 成 `secrets.h`，填入 Wi-Fi、`SERVER_BASE_URL`（`run.py` 啟動時會印出）、`DEVICE_ID`、`DEVICE_KEY`，再用 Arduino IDE 燒錄。詳見 [docs/firmware-protocol.md](docs/firmware-protocol.md)。
+
+尚未更新韌體的舊版 ESP32（`SERVER_URL .../sensor`）仍可透過相容層以 `gh-a-01` 身分運作。
+
+### 6.5 從舊版匯入資料
+
+```powershell
+python server/scripts/migrate_legacy.py --db <舊 fernguard.db> --settings <舊 settings.json> --device gh-a-01
 ```
 
-啟動伺服器：
+## 七、測試
 
-```bash
-python3 app.py
+```powershell
+pytest                                     # 後端（驗證、CSV 協定、控制規則、告警狀態機、API、SPA）
+cd web; npm run lint; npm run test         # 前端（格式、門檻與後端一致性、API client、控制元件）
+python tools/simulator.py --stress 20 --duration 600 --admin-password <密碼>   # 20 節點壓力測試
 ```
 
-成功啟動後，可在 Mac 上開啟：
+韌體需人工回歸測試，檢查表見 [docs/firmware-protocol.md](docs/firmware-protocol.md#6-韌體回歸檢查表每次修改韌體都要跑)。
 
-```text
-http://127.0.0.1:5001
-```
+## 八、文件
 
-若其他裝置位於相同的區域網路，也可以使用 Mac 的區域網路 IP 存取。
+| 文件 | 內容 |
+|------|------|
+| [docs/實作計畫.md](docs/實作計畫.md) | 產品定位、架構、資料模型、階段與驗收 |
+| [docs/api.md](docs/api.md) | API 規格與資料型別 |
+| [docs/firmware-protocol.md](docs/firmware-protocol.md) | ESP32 設定、通訊協定、CSV 欄位、回歸檢查表 |
+| [docs/demo-script.md](docs/demo-script.md) | DEMO 準備、流程與模擬器指令 |
 
-### 7.3 資料庫初始化
+## 九、注意事項
 
-首次啟動 Flask 時，系統會自動建立：
-
-```text
-server/fernguard.db
-```
-
-不需要另外安裝 SQLite Server。
-
-資料庫建立後，Flask 會依設定的間隔持續保存感測紀錄。
-
-### 7.4 API
-
-| API | 方法 | 功能 |
-|---|---|---|
-| `/` | GET | 網頁首頁 |
-| `/sensor` | POST | 接收 ESP32 感測數據 |
-| `/data` | GET | 取得即時監測資料 |
-| `/settings` | GET / POST | 讀取與儲存門檻 |
-| `/control` | GET / POST | AUTO／MANUAL 控制 |
-| `/device-control` | GET | ESP32 取得控制命令 |
-| `/history` | GET | 查詢歷史紀錄 |
-
-歷史圖表使用的其他查詢介面，可參考 `server/app.py` 中的 API 路由。
-
----
-
-## 🧪 八、系統測試與驗證
-
-目前已完成主要感測、控制、資料保存與網頁功能的基本測試。
-
-| 測試項目 | 結果 |
-|---|---|
-| 感測器數據讀取 | ✅ 通過 |
-| OLED 即時顯示 | ✅ 通過 |
-| Flask 接收 ESP32 資料 | ✅ 通過 |
-| AUTO 自動控制 | ✅ 通過 |
-| MANUAL 手動控制 | ✅ 通過 |
-| 自訂自動控制門檻 | ✅ 通過 |
-| 自訂環境警報門檻 | ✅ 通過 |
-| 設定保存與重新啟動恢復 | ✅ 通過 |
-| SQLite 歷史資料儲存 | ✅ 通過 |
-| 歷史趨勢圖與統計 | ✅ 通過 |
-| Flask 關閉與重新啟動 | ✅ 通過 |
-| ESP32 重新啟動 | ✅ 通過 |
-| 三組控制輸出測試 | ✅ 通過 |
-| Wi-Fi 斷線與重新連線 | ⏳ 待測 |
-| 24 小時連續運作 | ⏳ 待測 |
-
-以上結果為目前原型系統的功能驗證進度，不代表已完成所有長期可靠性或實際負載測試。
-
----
-
-## ⚠️ 九、注意事項
-
-1. 本專案主要在區域網路環境下運作，Flask 服務尚未實作帳號登入及完整身分驗證，不應直接公開至網際網路。
-2. TDS 數據尚未完成標準校正，不適合直接作為飲用水安全或精密水質判斷依據。
-3. 土壤濕度感測器使用 ADC 原始數值，應根據實際介質及感測器特性進行校正。
-4. 水泵控制設有運轉時間、冷卻時間與啟動次數限制；使用實際水泵時仍須注意供電、乾轉及溢水風險。
-5. `secrets.h`、`settings.json` 與 SQLite 資料庫應留在本機，不應提交至公開版本控制。
-6. SQLite 的歷史紀錄保留期限為最近 7 天。
-
----
-
-## 🔮 十、未來發展方向
-
-未來預計以 **FernGuard Pro Max** 為基礎，進一步探索：
-
-- 更完整的感測器校正機制。
-- 環境異常通知。
-- 植物品種與環境參數預設。
-- 更完善的設備控制與安全保護。
-- 植物培育實驗與環境資料分析。
-- AI 輔助環境分析及管理建議。
-
-上述功能屬於未來規劃，尚未全部實作。
-
----
-
-## 📌 專案狀態
-
-**FernGuard Pro — 核心功能已完成，系統驗證進行中。**
-
-目前已整合環境感測、設備控制、網頁監控、可自訂門檻、環境警報、SQLite 歷史資料庫及歷史趨勢圖。
-
-下一階段將著重於長時間穩定性與異常情境測試。
+1. 開放遠端存取（Cloudflare Tunnel／ngrok）前，務必修改 `server/.env` 的 `ADMIN_PASSWORD` 與 `SECRET_KEY`；目前沒有 HTTPS，正式部署需另外處理。
+2. TDS 未經標準溶液校正；土壤與光照為 ADC 原始值，只能做相對判斷。
+3. 作物設定檔的門檻為預設參考值，請依品種與實際情況調整。
+4. 水泵次數上限以「ESP32 每次開機」計算，重開機才歸零；使用實際水泵時仍須注意供電、乾轉與溢水風險。
+5. `secrets.h`、`server/.env`、`server/instance/`（資料庫與裝置金鑰）、`tools/sim_nodes.yaml` 都不應提交到版本控制（已列入 `.gitignore`）。

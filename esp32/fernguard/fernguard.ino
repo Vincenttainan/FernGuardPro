@@ -21,12 +21,19 @@
   Features:
   - Monitor five environmental measurements
   - Display measurements and output states on OLED
-  - Send sensor data to Mac Flask via HTTP POST
+  - Send sensor data to Flask via HTTP POST
   - Switch AUTO / MANUAL modes via Flask
   - Protect pump with duration and cooldown limits
 
   Note: MANUAL pump control is a one-shot command,
   not a continuously latched output.
+
+  v1.1.0 (multi-device):
+  - Each board has its own DEVICE_ID / DEVICE_KEY (secrets.h)
+  - POST {SERVER_BASE_URL}/api/v1/node/{DEVICE_ID}/telemetry
+  - GET  {SERVER_BASE_URL}/api/v1/node/{DEVICE_ID}/control
+  - Every request sends header X-Device-Key
+  - Sensor reading, AUTO control and pump safety logic unchanged
 */
 
 // ==================== Libraries ====================
@@ -59,6 +66,12 @@ const int RELAY_OFF = LOW;
 DHT dht(DHTPIN, DHT22);
 
 // ==================== Settings ====================
+
+const char *FIRMWARE_VERSION = "1.1.0";
+
+// Built once in setup() from secrets.h
+String telemetryUrl;
+String controlUrl;
 
 const unsigned long SENSOR_INTERVAL = 2000;
 const unsigned long CONTROL_INTERVAL = 1000;
@@ -306,11 +319,11 @@ void updateOLED() {
   SeeedOled.setTextXY(6, 0);
   SeeedOled.putString(line);
 
-  // Wi-Fi
+  // Device ID and Wi-Fi (several boards may be on site)
+  snprintf(line, sizeof(line), "%.8s %s", DEVICE_ID,
+           WiFi.status() == WL_CONNECTED ? "WiFi OK" : "OFFLINE");
   SeeedOled.setTextXY(7, 0);
-  SeeedOled.putString(
-    WiFi.status() == WL_CONNECTED ? "WiFi: Connected" : "WiFi: Offline"
-  );
+  SeeedOled.putString(line);
 }
 
 // ==================== TDS ====================
@@ -419,19 +432,11 @@ void pollControl() {
   HTTPClient http;
   http.setTimeout(400);
 
-  String url = String(SERVER_URL);
-  int slash = url.indexOf("/sensor");
-
-  if (slash < 0) {
-    Serial.println("SERVER_URL must end in /sensor");
+  if (!http.begin(controlUrl)) {
     return;
   }
 
-  url = url.substring(0, slash) + "/device-control";
-
-  if (!http.begin(url)) {
-    return;
-  }
+  http.addHeader("X-Device-Key", DEVICE_KEY);
 
   int code = http.GET();
   String payload = (code == 200) ? http.getString() : "";
@@ -440,6 +445,9 @@ void pollControl() {
   payload.trim();
 
   if (code != 200) {
+    if (code == 401) {
+      Serial.println("Control poll rejected (401): check DEVICE_ID / DEVICE_KEY");
+    }
     return;
   }
 
@@ -544,19 +552,27 @@ void postData() {
   json += "\"fan_state\":" + String(fanState ? "true" : "false") + ",";
   json += "\"pump_state\":" + String(pumpState ? "true" : "false") + ",";
   json += "\"control_mode\":\"" + String(manualMode ? "MANUAL" : "AUTO") + "\",";
-  json += "\"pump_cycles\":" + String(pumpCycles);
+  json += "\"pump_cycles\":" + String(pumpCycles) + ",";
+  json += "\"fw\":\"" + String(FIRMWARE_VERSION) + "\",";
+  json += "\"uptime_s\":" + String(millis() / 1000) + ",";
+  json += "\"rssi\":" + String(WiFi.RSSI());
   json += "}";
 
   HTTPClient http;
   http.setTimeout(500);
 
-  if (!http.begin(SERVER_URL)) {
+  if (!http.begin(telemetryUrl)) {
     return;
   }
 
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Device-Key", DEVICE_KEY);
 
-  Serial.printf("HTTP POST: %d\n", http.POST(json));
+  int code = http.POST(json);
+  Serial.printf("HTTP POST: %d\n", code);
+  if (code == 401) {
+    Serial.println("Telemetry rejected (401): check DEVICE_ID / DEVICE_KEY");
+  }
   http.end();
 }
 
@@ -573,6 +589,15 @@ void setup() {
   pinMode(LEDPIN, OUTPUT);
   pinMode(FANPIN, OUTPUT);
   pinMode(PUMPPIN, OUTPUT);
+
+  // Build per-device endpoints from secrets.h
+  String base = String(SERVER_BASE_URL);
+  while (base.endsWith("/")) {
+    base.remove(base.length() - 1);
+  }
+  telemetryUrl = base + "/api/v1/node/" + DEVICE_ID + "/telemetry";
+  controlUrl = base + "/api/v1/node/" + DEVICE_ID + "/control";
+  Serial.println("Device: " + String(DEVICE_ID) + " -> " + base);
 
   // Load last valid automatic control settings from ESP32 flash
   loadAutoSettings();
@@ -591,7 +616,7 @@ void setup() {
   WiFi.mode(WIFI_STA);
   connectWiFi();
 
-  Serial.println("FernGuard Pro AUTO/MANUAL ready");
+  Serial.printf("FernGuard Pro %s AUTO/MANUAL ready\n", FIRMWARE_VERSION);
 }
 
 // ==================== Loop ====================

@@ -1,0 +1,9 @@
+# FernGuard Pro：Python 執行套件（後端＋模擬器）
+# 安裝：先啟用根目錄 .venv，再執行 pip install -r requirements-dev.txt
+Flask==3.1.3
+Flask-Login==0.6.3
+SQLAlchemy==2.1.8
+waitress==3.0.2
+python-dotenv==1.2.4
+requests==2.34.2
+PyYAML==6.0.3

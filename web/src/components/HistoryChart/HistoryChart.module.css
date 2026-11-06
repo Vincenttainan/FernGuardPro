@@ -1,0 +1,51 @@
+.chart {
+  height: 280px;
+}
+.empty {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.legendRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.legendRow button {
+  margin-left: auto;
+}
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatchLine {
+  width: 18px;
+  height: 2px;
+  background: var(--chart-series);
+  border-radius: 2px;
+}
+.swatchDash {
+  width: 18px;
+  border-top: 2px dashed var(--chart-threshold);
+}
+.swatchBand {
+  width: 14px;
+  height: 10px;
+  background: var(--chart-alert-band);
+  border: 1px solid var(--status-critical);
+  border-radius: 2px;
+}
+.tableWrap {
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: var(--space-3);
+}
