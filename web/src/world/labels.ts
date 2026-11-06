@@ -21,7 +21,11 @@ export function createLabelBus(): LabelBus {
 export const ghLabelKey = (greenhouseId: string) => `gh:${greenhouseId}`;
 export const zoneLabelKey = (deviceId: string) => `zone:${deviceId}`;
 
-function useRegister<T>(busRef: RefObject<LabelBus | null>, key: string | null, kind: 'anchors' | 'elements') {
+function useRegister<T>(
+  busRef: RefObject<LabelBus | null>,
+  key: string | null,
+  kind: 'anchors' | 'elements',
+) {
   return useCallback(
     (node: T | null) => {
       const b = busRef.current;

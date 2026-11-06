@@ -3,6 +3,8 @@
  * 這裡只負責內容與狀態樣式。內容與下方區域按鈕重複，因此對輔助科技隱藏。
  * 聚焦某個區域時全部淡出（數值改由區域面板呈現，近距離的大標籤只會擋住畫面）。
  */
+import { Warning } from '@phosphor-icons/react';
+import { CROP_ICON as CropIcon } from '../lib/icons';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { OverviewGreenhouse } from '../api/types';
 import { fmtNumber } from '../lib/format';
@@ -24,7 +26,7 @@ export function WorldLabels({ greenhouse, selectedId, hoverId, criticalDevices, 
     <div className={styles.layer} aria-hidden>
       <LabelSlot bus={bus} labelKey={ghLabelKey(greenhouse.id)} hidden={focused}>
         <div className={styles.ghTag}>
-          {greenhouse.crop_profile ? '🌱 ' : ''}
+          {greenhouse.crop_profile && <CropIcon aria-hidden weight="bold" />}
           {greenhouse.name}
         </div>
       </LabelSlot>
@@ -42,7 +44,11 @@ export function WorldLabels({ greenhouse, selectedId, hoverId, criticalDevices, 
               <span className={styles.value}>
                 {offline ? '離線' : `${fmtNumber(d.latest?.temperature, 1)}°C`}
               </span>
-              {d.active_alerts > 0 && <span className={styles.alert}>⚠ {d.active_alerts}</span>}
+              {d.active_alerts > 0 && (
+                <span className={styles.alert}>
+                  <Warning aria-hidden weight="bold" /> {d.active_alerts}
+                </span>
+              )}
             </div>
           </LabelSlot>
         );

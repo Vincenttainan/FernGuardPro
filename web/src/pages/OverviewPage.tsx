@@ -1,3 +1,5 @@
+import { ArrowRight } from '@phosphor-icons/react';
+import { CROP_ICON as CropIcon } from '../lib/icons';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { errorMessage } from '../api/client';
@@ -5,6 +7,7 @@ import { AlertList } from '../components/AlertList/AlertList';
 import { PageHeader } from '../components/layout/PageHeader';
 import { NodeCard } from '../components/NodeCard/NodeCard';
 import { StatusBadge } from '../components/StatusBadge/StatusBadge';
+import { StatusIcon } from '../components/StatusIcon/StatusIcon';
 import { useToast } from '../components/Toast/ToastProvider';
 import { useOverview } from '../hooks/useAdmin';
 import { useNow } from '../hooks/useNow';
@@ -57,7 +60,17 @@ export function OverviewPage() {
         <div className={`${styles.kpi} ${kpi.alerts_critical ? styles.kpiCritical : ''}`}>
           <span className={styles.kpiLabel}>嚴重告警</span>
           <span className={styles.kpiValue}>{kpi.alerts_critical}</span>
-          <span className={styles.kpiNote}>{kpi.alerts_critical ? '⛔ 需要立即處理' : '✓ 無嚴重異常'}</span>
+          <span className={styles.kpiNote}>
+            {kpi.alerts_critical ? (
+              <>
+                <StatusIcon name="critical" /> 需要立即處理
+              </>
+            ) : (
+              <>
+                <StatusIcon name="ok" /> 無嚴重異常
+              </>
+            )}
+          </span>
         </div>
         <div className={styles.kpi}>
           <span className={styles.kpiLabel}>溫室</span>
@@ -84,14 +97,22 @@ export function OverviewPage() {
                 <div>
                   <h2 id={`gh-${gh.id}`}>{gh.name}</h2>
                   <div className="muted small">
-                    {gh.crop_profile ? `🌱 ${gh.crop_profile.name}` : '未設定作物'}
+                    {gh.crop_profile ? (
+                      <>
+                        <CropIcon aria-hidden weight="bold" /> {gh.crop_profile.name}
+                      </>
+                    ) : (
+                      '未設定作物'
+                    )}
                     {gh.location && `・${gh.location}`}・{gh.devices.length} 個節點
                   </div>
                 </div>
                 {gh.active_alerts > 0 ? (
-                  <StatusBadge status={{ tone: 'serious', icon: '⚠', label: `${gh.active_alerts} 則告警` }} />
+                  <StatusBadge
+                    status={{ tone: 'serious', icon: 'warning', label: `${gh.active_alerts} 則告警` }}
+                  />
                 ) : (
-                  <StatusBadge status={{ tone: 'good', icon: '✓', label: '狀態正常' }} />
+                  <StatusBadge status={{ tone: 'good', icon: 'ok', label: '狀態正常' }} />
                 )}
               </div>
               {gh.devices.length === 0 ? (
@@ -116,7 +137,7 @@ export function OverviewPage() {
               <p className="panel-hint">依觸發時間排序</p>
             </div>
             <Link to="/alerts" className="small">
-              告警中心 →
+              告警中心 <ArrowRight aria-hidden weight="bold" />
             </Link>
           </div>
           <AlertList

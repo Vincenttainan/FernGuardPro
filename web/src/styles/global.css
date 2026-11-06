@@ -58,6 +58,48 @@ code {
   border-radius: 6px;
 }
 
+/* 行內 SVG 圖示（Phosphor）：與文字基線對齊，不被 flex 壓縮 */
+svg {
+  flex: none;
+}
+:where(span, a, button, strong, li, dt, small, p, div) > svg:not([class*='recharts']) {
+  vertical-align: -0.15em;
+}
+
+/* 鍵盤使用者：Tab 第一下出現「跳到主要內容」 */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-weight: 700;
+  transform: translateY(-160%);
+  transition: transform 0.15s;
+}
+.skip-link:focus {
+  transform: none;
+  text-decoration: none;
+}
+
+/* 進行中狀態（例如等待裝置同步）的旋轉圖示 */
+.spin {
+  animation: fg-spin 1.2s linear infinite;
+}
+@keyframes fg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
 .visually-hidden {
   position: absolute !important;
   width: 1px;

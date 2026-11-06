@@ -29,8 +29,18 @@ function spread(length: number, maxGap: number): number[] {
 }
 
 export function Greenhouse(props: Props) {
-  const { greenhouse, layout, selectedId, hoverId, criticalDevices, interactive, phase, labelBus, onSelect, onHover } =
-    props;
+  const {
+    greenhouse,
+    layout,
+    selectedId,
+    hoverId,
+    criticalDevices,
+    interactive,
+    phase,
+    labelBus,
+    onSelect,
+    onHover,
+  } = props;
   const { width: W, depth: D, wallHeight: H, ridgeHeight: R } = layout;
   const half = D / 2;
   const rise = R - H;

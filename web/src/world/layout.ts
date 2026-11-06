@@ -118,7 +118,9 @@ export type DayPhase = 'day' | 'night';
 /** 台灣時間 6:00–18:00 為白天。 */
 export function dayPhaseAt(date: Date): DayPhase {
   const hour = Number(
-    new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', hour: 'numeric', hour12: false }).format(date),
+    new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', hour: 'numeric', hour12: false }).format(
+      date,
+    ),
   );
   return hour >= 6 && hour < 18 ? 'day' : 'night';
 }

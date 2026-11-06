@@ -1,4 +1,5 @@
 import type { StatusDisplay } from '../../lib/status';
+import { StatusIcon } from '../StatusIcon/StatusIcon';
 import styles from './StatusBadge.module.css';
 
 interface Props {
@@ -11,9 +12,7 @@ interface Props {
 export function StatusBadge({ status, size = 'md', title }: Props) {
   return (
     <span className={`${styles.badge} ${styles[status.tone]} ${styles[size]}`} title={title}>
-      <span aria-hidden className={styles.icon}>
-        {status.icon}
-      </span>
+      <StatusIcon name={status.icon} className={styles.icon} />
       {status.label}
     </span>
   );

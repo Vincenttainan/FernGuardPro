@@ -1,7 +1,8 @@
+import { ArrowRight } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError, errorMessage } from '../api/client';
-import type { ActuatorKey, AlertRule, DeviceDetail, HistoryMetric, SensorKey } from '../api/types';
+import type { ActuatorKey, AlertRule, DeviceDetail, HistoryMetric } from '../api/types';
 import { ActuatorPanel } from '../components/ActuatorPanel/ActuatorPanel';
 import { AlertList } from '../components/AlertList/AlertList';
 import { HistoryChart, type ThresholdLine } from '../components/HistoryChart/HistoryChart';
@@ -24,16 +25,9 @@ import {
 } from '../hooks/useDevice';
 import { useNow } from '../hooks/useNow';
 import { fmtAgo, fmtDuration, fmtFull, fmtNumber, HISTORY_META, SENSOR_META, soilLevel } from '../lib/format';
+import { SENSOR_ICON } from '../lib/icons';
 import { isFresh, presenceDisplay } from '../lib/status';
 import styles from './DevicePage.module.css';
-
-const SENSOR_ICON: Record<SensorKey, string> = {
-  temperature: '🌡️',
-  humidity: '💧',
-  light: '☀️',
-  soil: '🪴',
-  tds: '🌊',
-};
 
 const HOURS_OPTIONS = [
   { value: 1, label: '最近 1 小時' },
@@ -195,7 +189,7 @@ export function DevicePage() {
                     size="sm"
                     status={{
                       tone: soil.tone === 'dry' ? 'serious' : soil.tone === 'wet' ? 'info' : 'good',
-                      icon: soil.tone === 'dry' ? '▼' : soil.tone === 'wet' ? '▲' : '●',
+                      icon: soil.tone === 'dry' ? 'low' : soil.tone === 'wet' ? 'high' : 'ok',
                       label: soil.label,
                     }}
                   />
@@ -280,7 +274,7 @@ export function DevicePage() {
               <p className="panel-hint">告警門檻與控制門檻互相獨立，告警不會改變設備開關。</p>
             </div>
             <Link to={`/settings/alert-rules?greenhouse=${device.greenhouse_id}`} className="small">
-              調整告警規則 →
+              調整告警規則 <ArrowRight aria-hidden weight="bold" />
             </Link>
           </div>
           <AlertList

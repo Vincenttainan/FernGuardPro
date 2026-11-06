@@ -214,8 +214,8 @@ function RulesEditor({ greenhouse, initial }: { greenhouse: GreenhouseDetail; in
                       value={r.severity}
                       onChange={(e) => patch(i, { severity: e.target.value as AlertRule['severity'] })}
                     >
-                      <option value="warning">⚠ 注意</option>
-                      <option value="critical">⛔ 嚴重</option>
+                      <option value="warning">注意</option>
+                      <option value="critical">嚴重</option>
                     </select>
                   </td>
                   <td>

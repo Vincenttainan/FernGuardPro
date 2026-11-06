@@ -1,3 +1,4 @@
+import { ArrowsClockwise } from '@phosphor-icons/react';
 import type { Mode } from '../../api/types';
 import styles from './ModeSwitch.module.css';
 
@@ -49,7 +50,11 @@ export function ModeSwitch({ mode, reportedMode, fresh, pending, canManual, onSe
       <div className={styles.reported}>
         ESP32 實際模式：
         <strong>{fresh ? (reportedMode ?? '—') : '資料過期'}</strong>
-        {!synced && <span className={styles.syncing}>⟳ 等待裝置同步</span>}
+        {!synced && (
+          <span className={styles.syncing}>
+            <ArrowsClockwise aria-hidden weight="bold" className="spin" /> 等待裝置同步
+          </span>
+        )}
       </div>
       {manualDisabledReason && canManual && <div className={styles.hint}>{manualDisabledReason}</div>}
     </div>

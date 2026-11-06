@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import type { AlertEvent } from '../../api/types';
 import { fmtDateTime, fmtDuration } from '../../lib/format';
 import { ALERT_STATUS_DISPLAY, SEVERITY_DISPLAY } from '../../lib/status';
+import { StatusIcon } from '../StatusIcon/StatusIcon';
 import { StatusBadge } from '../StatusBadge/StatusBadge';
 import styles from './AlertList.module.css';
 
@@ -29,7 +30,7 @@ export function AlertList({
   if (!events.length) {
     return (
       <div className={styles.empty}>
-        <span aria-hidden>✓</span> {emptyText}
+        <StatusIcon name="ok" /> {emptyText}
       </div>
     );
   }
@@ -62,13 +63,20 @@ export function AlertList({
               </div>
               {showTimeline && (
                 <ol className={styles.timeline}>
-                  <li>🔔 {fmtDateTime(e.started_at)} 觸發</li>
+                  <li>
+                    <StatusIcon name="firing" /> {fmtDateTime(e.started_at)} 觸發
+                  </li>
                   {e.acknowledged_at && (
                     <li>
-                      👁 {fmtDateTime(e.acknowledged_at)} 由 {e.acknowledged_by} 確認
+                      <StatusIcon name="acknowledged" /> {fmtDateTime(e.acknowledged_at)} 由{' '}
+                      {e.acknowledged_by} 確認
                     </li>
                   )}
-                  {e.resolved_at && <li>✓ {fmtDateTime(e.resolved_at)} 恢復正常</li>}
+                  {e.resolved_at && (
+                    <li>
+                      <StatusIcon name="resolved" /> {fmtDateTime(e.resolved_at)} 恢復正常
+                    </li>
+                  )}
                 </ol>
               )}
             </div>

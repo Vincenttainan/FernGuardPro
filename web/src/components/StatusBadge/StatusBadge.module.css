@@ -16,7 +16,7 @@
   font-size: var(--text-xs);
 }
 .icon {
-  font-size: 0.9em;
+  flex: none;
 }
 
 .good {

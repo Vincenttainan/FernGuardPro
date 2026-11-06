@@ -54,8 +54,8 @@ export function NotificationsTab() {
               size="sm"
               status={
                 c.configured
-                  ? { tone: 'good', icon: '✓', label: '已啟用' }
-                  : { tone: 'neutral', icon: '○', label: '未設定' }
+                  ? { tone: 'good', icon: 'ok', label: '已啟用' }
+                  : { tone: 'neutral', icon: 'unset', label: '未設定' }
               }
             />
           </div>

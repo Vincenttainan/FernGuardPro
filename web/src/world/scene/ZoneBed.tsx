@@ -30,7 +30,8 @@ const SOIL_DRY = new THREE.Color('#b8925f');
 const SOIL_WET = new THREE.Color('#3a2716');
 
 export function ZoneBed(props: Props) {
-  const { device, slot, tone, accent, selected, hovered, interactive, phase, labelBus, onSelect, onHover } = props;
+  const { device, slot, tone, accent, selected, hovered, interactive, phase, labelBus, onSelect, onHover } =
+    props;
   const lift = useRef<THREE.Group>(null);
   const pad = useRef<THREE.MeshBasicMaterial>(null);
   const hot = interactive && hovered;
@@ -274,7 +275,9 @@ function SensorPost({ tone, offline }: { tone: Tone; offline: boolean }) {
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
-    const pulse = alerting ? 1 + Math.sin(t * (tone === 'critical' ? 8 : 5)) * 0.22 : 1 + Math.sin(t * 2) * 0.05;
+    const pulse = alerting
+      ? 1 + Math.sin(t * (tone === 'critical' ? 8 : 5)) * 0.22
+      : 1 + Math.sin(t * 2) * 0.05;
     if (orb.current) {
       orb.current.scale.setScalar(pulse);
       orb.current.position.y = 1.47 + Math.sin(t * 1.6) * 0.025;
@@ -374,7 +377,14 @@ function LedBar({ on, phase }: { on: boolean; phase: DayPhase }) {
           toneMapped={false}
         />
       </mesh>
-      <pointLight ref={light} position-y={top - 0.25} intensity={0} distance={3.6} decay={2} color="#ffd98a" />
+      <pointLight
+        ref={light}
+        position-y={top - 0.25}
+        intensity={0}
+        distance={3.6}
+        decay={2}
+        color="#ffd98a"
+      />
     </group>
   );
 }

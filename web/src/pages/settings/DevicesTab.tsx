@@ -1,3 +1,4 @@
+import { Key } from '@phosphor-icons/react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { errorMessage } from '../../api/client';
@@ -28,7 +29,9 @@ function KeyNotice({ deviceId, apiKey, onClose }: { deviceId: string; apiKey: st
   const snippet = `#define DEVICE_ID  "${deviceId}"\n#define DEVICE_KEY "${apiKey}"`;
   return (
     <div className={styles.keyBox} role="alert">
-      <strong>🔑 裝置金鑰只會顯示這一次，請立即複製到 ESP32 的 secrets.h</strong>
+      <strong>
+        <Key aria-hidden weight="bold" /> 裝置金鑰只會顯示這一次，請立即複製到 ESP32 的 secrets.h
+      </strong>
       <pre>{snippet}</pre>
       <div className="row">
         <button

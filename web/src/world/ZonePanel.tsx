@@ -2,6 +2,7 @@
  * 點擊苗床後滑入的區域面板：即時環境數值（數值條動畫）、設備狀態、進行中告警。
  * 進入後改用單一節點 API（每 2 秒），比總覽（每 5 秒）更即時；載入前先用總覽資料。
  */
+import { ArrowRight, X } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
@@ -9,7 +10,9 @@ import type { ActuatorKey, AlertEvent, LatestReading, OverviewDevice, SensorKey 
 import { useDeviceLatest } from '../hooks/useDevice';
 import { useNow } from '../hooks/useNow';
 import { SENSOR_META, fmtAgo, fmtNumber, soilLevel } from '../lib/format';
+import { ACTUATOR_ICON, SENSOR_ICON } from '../lib/icons';
 import { SEVERITY_DISPLAY, isFresh, nodeHealth, presenceDisplay } from '../lib/status';
+import { StatusIcon } from '../components/StatusIcon/StatusIcon';
 import { GAUGE_RANGE, TONE_COLOR, gaugeRatio } from './layout';
 import styles from './WorldPage.module.css';
 
@@ -21,14 +24,6 @@ interface Props {
   onClose: () => void;
 }
 
-const SENSOR_ICON: Record<SensorKey, string> = {
-  temperature: '🌡️',
-  humidity: '💧',
-  light: '☀️',
-  soil: '🪴',
-  tds: '🧪',
-};
-
 const SENSOR_VALUE: Record<SensorKey, (l: LatestReading) => number | null> = {
   temperature: (l) => l.temperature,
   humidity: (l) => l.humidity,
@@ -37,10 +32,10 @@ const SENSOR_VALUE: Record<SensorKey, (l: LatestReading) => number | null> = {
   tds: (l) => l.tds_ppm,
 };
 
-const ACTUATOR_META: Record<ActuatorKey, { icon: string; label: string; field: keyof LatestReading }> = {
-  led: { icon: '💡', label: '補光燈', field: 'led_state' },
-  fan: { icon: '🌀', label: '風扇', field: 'fan_state' },
-  pump: { icon: '💦', label: '水泵', field: 'pump_state' },
+const ACTUATOR_META: Record<ActuatorKey, { label: string; field: keyof LatestReading }> = {
+  led: { label: '補光燈', field: 'led_state' },
+  fan: { label: '風扇', field: 'fan_state' },
+  pump: { label: '水泵', field: 'pump_state' },
 };
 
 export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, onClose }: Props) {
@@ -77,7 +72,7 @@ export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, 
           <h2 className={styles.panelTitle}>{device.name}</h2>
           <div className={styles.panelMeta}>
             <span className={styles.healthPill}>
-              <span aria-hidden>{health.icon}</span> {health.label}
+              <StatusIcon name={health.icon} /> {health.label}
             </span>
             <span>
               {presenceDisplay(device.presence).label}・
@@ -86,17 +81,20 @@ export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, 
           </div>
         </div>
         <button type="button" className={styles.close} onClick={onClose} aria-label="關閉區域面板（Esc）">
-          ✕
+          <X aria-hidden weight="bold" size={18} />
         </button>
       </header>
 
       {!fresh && device.presence !== 'never' && (
-        <div className={styles.staleNote}>⚠ 資料可能已過期，數值僅供參考</div>
+        <div className={styles.staleNote} role="status">
+          <StatusIcon name="stale" /> 資料可能已過期，數值僅供參考
+        </div>
       )}
 
       <ul className={styles.metrics}>
         {device.capabilities.sensors.map((key, i) => {
           const meta = SENSOR_META[key];
+          const Glyph = SENSOR_ICON[key];
           const value = latest ? SENSOR_VALUE[key](latest) : null;
           const severity = severityByMetric.get(key);
           const barColor = !fresh
@@ -116,7 +114,7 @@ export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, 
               transition={{ delay: 0.08 + i * 0.05, duration: 0.3 }}
             >
               <span className={styles.metricIcon} aria-hidden>
-                {SENSOR_ICON[key]}
+                <Glyph weight="duotone" size={22} />
               </span>
               <div className={styles.metricBody}>
                 <div className={styles.metricTop}>
@@ -144,7 +142,7 @@ export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, 
                 <div className={styles.metricNote}>
                   {severity && (
                     <span className={styles.metricAlert}>
-                      {SEVERITY_DISPLAY[severity].icon} {SEVERITY_DISPLAY[severity].label}
+                      <StatusIcon name={SEVERITY_DISPLAY[severity].icon} /> {SEVERITY_DISPLAY[severity].label}
                     </span>
                   )}
                   {soil ? `土壤${soil.label}・` : ''}
@@ -165,10 +163,11 @@ export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, 
           <div className={styles.actuators}>
             {device.capabilities.actuators.map((key) => {
               const meta = ACTUATOR_META[key];
+              const Glyph = ACTUATOR_ICON[key];
               const on = fresh && latest?.[meta.field] === true;
               return (
                 <div key={key} className={`${styles.actuator} ${on ? styles.on : ''}`}>
-                  <span aria-hidden>{meta.icon}</span>
+                  <Glyph aria-hidden weight="duotone" size={22} />
                   <span>{meta.label}</span>
                   <strong>{!fresh ? '—' : on ? '運轉中' : '關閉'}</strong>
                 </div>
@@ -183,8 +182,11 @@ export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, 
           <h3 className={styles.sectionTitle}>進行中告警</h3>
           <ul className={styles.alerts}>
             {activeAlerts.map((a) => (
-              <li key={a.id} className={a.severity === 'critical' ? styles.alertCritical : styles.alertWarning}>
-                <span aria-hidden>{SEVERITY_DISPLAY[a.severity].icon}</span>
+              <li
+                key={a.id}
+                className={a.severity === 'critical' ? styles.alertCritical : styles.alertWarning}
+              >
+                <StatusIcon name={SEVERITY_DISPLAY[a.severity].icon} />
                 <span>
                   {a.message}
                   <small>
@@ -198,7 +200,7 @@ export function ZonePanel({ device: base, greenhouseName, hasCritical, compact, 
       )}
 
       <Link to={`/devices/${encodeURIComponent(device.id)}`} className={styles.cta}>
-        開啟節點詳情（控制・歷史曲線）→
+        開啟節點詳情（控制・歷史曲線） <ArrowRight aria-hidden weight="bold" />
       </Link>
     </motion.aside>
   );

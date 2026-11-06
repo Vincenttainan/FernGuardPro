@@ -35,7 +35,7 @@
   font-size: 15px;
   font-weight: 650;
   color: #f2f7f4;
-  background: rgba(8, 20, 14, 0.62);
+  background: rgba(8, 20, 14, 0.8);
   border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--tone) 14%, transparent),
@@ -63,6 +63,9 @@
   color: #ffffff;
 }
 .alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 12px;
@@ -71,6 +74,9 @@
 }
 
 .ghTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 8px 18px;
   border-radius: 12px;
   white-space: nowrap;

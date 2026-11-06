@@ -1,4 +1,7 @@
+import { ArrowsClockwise, CircleDashed } from '@phosphor-icons/react';
 import type { ActuatorKey } from '../../api/types';
+import { ACTUATOR_ICON, type Icon } from '../../lib/icons';
+import { StatusIcon } from '../StatusIcon/StatusIcon';
 import styles from './ActuatorPanel.module.css';
 
 interface Props {
@@ -16,19 +19,33 @@ interface Props {
   onPump: () => void;
 }
 
-const META: Record<ActuatorKey, { icon: string; label: string; auto: string }> = {
-  led: { icon: '💡', label: '補光 LED', auto: 'AUTO：依光照門檻開關' },
-  fan: { icon: '🌀', label: '風扇 Relay', auto: 'AUTO：依溫度門檻開關' },
-  pump: { icon: '💦', label: '水泵 Relay', auto: 'AUTO：乾燥確認後限時運轉' },
+const META: Record<ActuatorKey, { icon: Icon; label: string; auto: string }> = {
+  led: { icon: ACTUATOR_ICON.led, label: '補光 LED', auto: 'AUTO：依光照門檻開關' },
+  fan: { icon: ACTUATOR_ICON.fan, label: '風扇 Relay', auto: 'AUTO：依溫度門檻開關' },
+  pump: { icon: ACTUATOR_ICON.pump, label: '水泵 Relay', auto: 'AUTO：乾燥確認後限時運轉' },
 };
 
 function ReportedPill({ value, fresh }: { value: boolean | null; fresh: boolean }) {
-  if (!fresh) return <span className={`${styles.pill} ${styles.unknown}`}>◌ 資料過期</span>;
-  if (value === null) return <span className={`${styles.pill} ${styles.unknown}`}>◌ 尚無資料</span>;
+  if (!fresh)
+    return (
+      <span className={`${styles.pill} ${styles.unknown}`}>
+        <StatusIcon name="stale" /> 資料過期
+      </span>
+    );
+  if (value === null)
+    return (
+      <span className={`${styles.pill} ${styles.unknown}`}>
+        <CircleDashed aria-hidden weight="bold" size="1.1em" /> 尚無資料
+      </span>
+    );
   return value ? (
-    <span className={`${styles.pill} ${styles.on}`}>● 開啟</span>
+    <span className={`${styles.pill} ${styles.on}`}>
+      <StatusIcon name="ok" /> 開啟
+    </span>
   ) : (
-    <span className={`${styles.pill} ${styles.off}`}>○ 關閉</span>
+    <span className={`${styles.pill} ${styles.off}`}>
+      <CircleDashed aria-hidden weight="bold" size="1.1em" /> 關閉
+    </span>
   );
 }
 
@@ -57,11 +74,12 @@ export function ActuatorPanel(props: Props) {
     <div className={styles.grid}>
       {actuators.map((key) => {
         const meta = META[key];
+        const Glyph = meta.icon;
         return (
           <div key={key} className={styles.item}>
             <div className={styles.head}>
               <span className={styles.label}>
-                <span aria-hidden>{meta.icon}</span> {meta.label}
+                <Glyph aria-hidden weight="duotone" size="1.25em" className={styles.glyph} /> {meta.label}
               </span>
               <ReportedPill value={reported[key]} fresh={fresh} />
             </div>
@@ -74,7 +92,13 @@ export function ActuatorPanel(props: Props) {
                 title={reason || undefined}
                 onClick={onPump}
               >
-                {pumpWaiting ? '⟳ 已送出，等待裝置執行' : `觸發水泵（${pumpDuration} 秒）`}
+                {pumpWaiting ? (
+                  <>
+                    <ArrowsClockwise aria-hidden weight="bold" className="spin" /> 已送出，等待裝置執行
+                  </>
+                ) : (
+                  `觸發水泵（${pumpDuration} 秒）`
+                )}
               </button>
             ) : (
               <button

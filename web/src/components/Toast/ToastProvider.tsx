@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Info, X } from '@phosphor-icons/react';
+import { STATUS_ICON, type Icon } from '../../lib/icons';
 import type { Tone } from '../../lib/status';
 import styles from './Toast.module.css';
 
@@ -17,13 +19,13 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const ICON: Record<Tone, string> = {
-  good: '✓',
-  warning: '⚠',
-  serious: '⚠',
-  critical: '⛔',
-  neutral: 'ℹ',
-  info: 'ℹ',
+const ICON: Record<Tone, Icon> = {
+  good: STATUS_ICON.ok,
+  warning: STATUS_ICON.warning,
+  serious: STATUS_ICON.warning,
+  critical: STATUS_ICON.critical,
+  neutral: Info,
+  info: Info,
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -54,20 +56,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div className={styles.region} role="status" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={`${styles.toast} ${styles[t.tone]}`}>
-            <span className={styles.icon} aria-hidden>
-              {ICON[t.tone]}
-            </span>
-            <div className={styles.body}>
-              <strong>{t.title}</strong>
-              {t.message && <span>{t.message}</span>}
+        {toasts.map((t) => {
+          const Glyph = ICON[t.tone];
+          return (
+            <div key={t.id} className={`${styles.toast} ${styles[t.tone]}`}>
+              <span className={styles.icon} aria-hidden>
+                <Glyph weight="bold" />
+              </span>
+              <div className={styles.body}>
+                <strong>{t.title}</strong>
+                {t.message && <span>{t.message}</span>}
+              </div>
+              <button className={styles.close} onClick={() => dismiss(t.id)} aria-label="關閉通知">
+                <X aria-hidden weight="bold" />
+              </button>
             </div>
-            <button className={styles.close} onClick={() => dismiss(t.id)} aria-label="關閉通知">
-              ×
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

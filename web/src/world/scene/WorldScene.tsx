@@ -108,9 +108,7 @@ function SceneContent(props: WorldSceneProps) {
         </>
       )}
 
-      <hemisphereLight
-        args={[day ? '#e3f2ff' : '#5a6f9e', day ? '#6b8a45' : '#1a2618', day ? 1.05 : 0.38]}
-      />
+      <hemisphereLight args={[day ? '#e3f2ff' : '#5a6f9e', day ? '#6b8a45' : '#1a2618', day ? 1.05 : 0.38]} />
       <ambientLight intensity={day ? 0.25 : 0.12} />
       <directionalLight
         castShadow
@@ -151,7 +149,9 @@ function SceneContent(props: WorldSceneProps) {
         >
           <Greenhouse
             greenhouse={entry.greenhouse}
-            layout={entry.role === 'active' ? activeLayout : layoutGreenhouse(entry.greenhouse.devices.length)}
+            layout={
+              entry.role === 'active' ? activeLayout : layoutGreenhouse(entry.greenhouse.devices.length)
+            }
             selectedId={entry.role === 'active' ? selectedId : null}
             hoverId={entry.role === 'active' ? hoverId : null}
             criticalDevices={criticalDevices}

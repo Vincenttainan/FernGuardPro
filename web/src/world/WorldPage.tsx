@@ -9,6 +9,7 @@
  *
  * 目前溫室與區域記錄在網址（?gh=…&zone=…），重新整理或分享連結都會回到同一個畫面。
  */
+import { CaretLeft, CaretRight, ClockClockwise, List, Moon, Sun, type Icon } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Suspense,
@@ -27,7 +28,10 @@ import { Link, useSearchParams } from 'react-router';
 import { errorMessage } from '../api/client';
 import { useOverview } from '../hooks/useAdmin';
 import { useNow } from '../hooks/useNow';
+import { StatusIcon } from '../components/StatusIcon/StatusIcon';
+import { CROP_ICON as CropIcon, type StatusIconName } from '../lib/icons';
 import { fmtNumber } from '../lib/format';
+import type { Tone } from '../lib/status';
 import { createLabelBus, type LabelBus } from './labels';
 import { TONE_COLOR, dayPhaseAt, deviceTone, swipeIntent, wrapIndex, type DayPhase } from './layout';
 import type { DragState, SceneEntry } from './scene/WorldScene';
@@ -41,7 +45,20 @@ const WorldScene = lazy(() => import('./scene/WorldScene'));
 
 type PhaseMode = 'auto' | DayPhase;
 const PHASE_NEXT: Record<PhaseMode, PhaseMode> = { auto: 'day', day: 'night', night: 'auto' };
-const PHASE_LABEL: Record<PhaseMode, string> = { auto: '🕒 依時間', day: '☀️ 白天', night: '🌙 夜晚' };
+const PHASE_LABEL: Record<PhaseMode, { label: string; icon: Icon }> = {
+  auto: { label: '依時間', icon: ClockClockwise },
+  day: { label: '白天', icon: Sun },
+  night: { label: '夜晚', icon: Moon },
+};
+/** 區域按鈕上的狀態圖示（不只靠顏色區分） */
+const TONE_ICON: Record<Tone, StatusIconName> = {
+  good: 'ok',
+  info: 'ok',
+  warning: 'stale',
+  serious: 'warning',
+  critical: 'critical',
+  neutral: 'never',
+};
 
 interface Leaving {
   id: string;
@@ -54,6 +71,7 @@ export function WorldPage() {
   const [params, setParams] = useSearchParams();
   const reducedMotion = useReducedMotion() ?? false;
   const compact = useMediaQuery('(max-width: 899px)');
+  const touch = useMediaQuery('(pointer: coarse)');
   const now = useNow(60_000);
 
   const greenhouses = useMemo(() => data?.greenhouses ?? [], [data]);
@@ -141,7 +159,8 @@ export function WorldPage() {
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null;
-    if (e.altKey || e.ctrlKey || e.metaKey || el?.closest('input, textarea, select, [contenteditable]')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || el?.closest('input, textarea, select, [contenteditable]'))
+      return;
     if (e.key === 'ArrowRight') next();
     else if (e.key === 'ArrowLeft') prev();
     else if (e.key === 'Escape') selectZone(null);
@@ -182,7 +201,9 @@ export function WorldPage() {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
-      const intent = horizontal ? swipeIntent(ev.clientX - sx, ev.clientY - sy, performance.now() - t0) : null;
+      const intent = horizontal
+        ? swipeIntent(ev.clientX - sx, ev.clientY - sy, performance.now() - t0)
+        : null;
       drag.dragging = false;
       drag.dx = 0;
       if (intent === 'next') swipeNext();
@@ -228,12 +249,17 @@ export function WorldPage() {
   const bannerGh = greenhouses.find((g) => g.id === bannerId);
   const bannerIndex = bannerGh ? greenhouses.indexOf(bannerGh) : -1;
   const ghCritical = active.devices.some((d) => criticalDevices.has(d.id));
+  const PhaseIcon = PHASE_LABEL[phaseMode].icon;
 
   return (
     <div className={`${styles.world} ${phase === 'night' ? styles.night : ''}`}>
       <div
         className={styles.stage}
         onPointerDown={onPointerDown}
+        role="img"
+        aria-label={`${active.name} 的 3D 場景，共 ${active.devices.length} 個區域${
+          active.active_alerts ? `，${active.active_alerts} 則進行中告警` : ''
+        }。可用下方區域按鈕或數字鍵查看各區數值。`}
         onContextMenu={(e) => {
           e.preventDefault();
           next();
@@ -291,18 +317,26 @@ export function WorldPage() {
               </div>
               <h1 className={styles.ghName}>{active.name}</h1>
               <div className={styles.ghMeta}>
-                {active.crop_profile ? `🌱 ${active.crop_profile.name}` : '未設定作物'}
+                {active.crop_profile ? (
+                  <>
+                    <CropIcon aria-hidden weight="bold" /> {active.crop_profile.name}
+                  </>
+                ) : (
+                  '未設定作物'
+                )}
                 {active.location && `・${active.location}`}・{active.devices.length} 個區域
               </div>
               <div
                 className={styles.ghStatus}
                 style={
                   {
-                    '--tone': TONE_COLOR[active.active_alerts ? (ghCritical ? 'critical' : 'serious') : 'good'],
+                    '--tone':
+                      TONE_COLOR[active.active_alerts ? (ghCritical ? 'critical' : 'serious') : 'good'],
                   } as CSSProperties
                 }
               >
-                {active.active_alerts > 0 ? `⚠ ${active.active_alerts} 則進行中告警` : '✓ 狀態正常'}
+                <StatusIcon name={active.active_alerts > 0 ? (ghCritical ? 'critical' : 'warning') : 'ok'} />
+                {active.active_alerts > 0 ? `${active.active_alerts} 則進行中告警` : '狀態正常'}
               </div>
             </motion.section>
           </AnimatePresence>
@@ -338,11 +372,19 @@ export function WorldPage() {
             className={`${styles.card} ${styles.tool}`}
             onClick={() => setPhaseMode((m) => PHASE_NEXT[m])}
             title="切換場景時段"
+            aria-label={`場景時段：${PHASE_LABEL[phaseMode].label}（點擊切換）`}
           >
-            {PHASE_LABEL[phaseMode]}
+            <PhaseIcon aria-hidden weight="bold" size={18} />
+            <span className={styles.toolText}>{PHASE_LABEL[phaseMode].label}</span>
           </button>
-          <Link to="/overview" className={`${styles.card} ${styles.tool}`}>
-            ☰ 列表檢視
+          <Link
+            to="/overview"
+            className={`${styles.card} ${styles.tool}`}
+            aria-label="切換到列表檢視"
+            title="列表檢視"
+          >
+            <List aria-hidden weight="bold" size={18} />
+            <span className={styles.toolText}>列表檢視</span>
           </Link>
         </div>
 
@@ -354,7 +396,7 @@ export function WorldPage() {
               onClick={prev}
               aria-label="上一座溫室（←）"
             >
-              ‹
+              <CaretLeft aria-hidden weight="bold" />
             </button>
             <button
               type="button"
@@ -362,7 +404,7 @@ export function WorldPage() {
               onClick={next}
               aria-label="下一座溫室（→ 或滑鼠右鍵）"
             >
-              ›
+              <CaretRight aria-hidden weight="bold" />
             </button>
           </>
         )}
@@ -397,7 +439,7 @@ export function WorldPage() {
                     onPointerLeave={() => setHoverId(null)}
                   >
                     <kbd>{i + 1}</kbd>
-                    <span className={styles.zoneDot} />
+                    <StatusIcon name={TONE_ICON[tone]} className={styles.zoneIcon} />
                     <span className={styles.zoneName}>
                       {d.zone || d.id}
                       <small>{d.name}</small>
@@ -413,7 +455,9 @@ export function WorldPage() {
             </motion.div>
           </AnimatePresence>
           <p className={styles.hint}>
-            {count > 1 && '右滑／右鍵／→ 下一座・左滑／← 上一座・'}點擊苗床查看環境數值・Esc 返回
+            {touch
+              ? `${count > 1 ? '左右滑動切換溫室・' : ''}點苗床或下方按鈕查看數值`
+              : `${count > 1 ? '右滑／右鍵／→ 下一座・左滑／← 上一座・' : ''}點擊苗床查看環境數值・Esc 返回`}
           </p>
         </div>
 
@@ -445,7 +489,11 @@ export function WorldPage() {
                 GREENHOUSE {String(bannerIndex + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
               </span>
               <span className={styles.bannerTitle}>{bannerGh.name}</span>
-              {bannerGh.crop_profile && <span className={styles.bannerSub}>🌱 {bannerGh.crop_profile.name}</span>}
+              {bannerGh.crop_profile && (
+                <span className={styles.bannerSub}>
+                  <CropIcon aria-hidden weight="bold" /> {bannerGh.crop_profile.name}
+                </span>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

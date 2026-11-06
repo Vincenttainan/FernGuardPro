@@ -50,7 +50,12 @@ export function Scenery({ phase }: { phase: DayPhase }) {
     return Array.from({ length: 50 }, () => {
       const angle = rnd() * Math.PI * 2;
       const r = 17 + rnd() * 30;
-      return { x: Math.cos(angle) * r, z: Math.sin(angle) * r * 0.7 - 6, s: 0.15 + rnd() * 0.45, yaw: rnd() * 6 };
+      return {
+        x: Math.cos(angle) * r,
+        z: Math.sin(angle) * r * 0.7 - 6,
+        s: 0.15 + rnd() * 0.45,
+        yaw: rnd() * 6,
+      };
     }).filter((r) => Math.abs(r.z) > 5);
   }, []);
 
