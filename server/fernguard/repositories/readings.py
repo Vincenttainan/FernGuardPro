@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from ..models import SensorReading
@@ -13,8 +13,20 @@ def add_reading(session: Session, device_id: str, ts: int, values: dict[str, Any
     session.add(SensorReading(device_id=device_id, ts=ts, **values))
 
 
+def add_readings(session: Session, rows: list[dict[str, Any]]) -> None:
+    """大量寫入歷史資料（每列需含 device_id 與 ts）。"""
+    if rows:
+        session.execute(insert(SensorReading), rows)
+
+
 def last_reading_ts(session: Session, device_id: str) -> Optional[int]:
     return session.scalar(select(func.max(SensorReading.ts)).where(SensorReading.device_id == device_id))
+
+
+def column_values(session: Session, device_id: str, column: str, start: int) -> list[float]:
+    col = getattr(SensorReading, column)
+    stmt = select(col).where(SensorReading.device_id == device_id, SensorReading.ts >= start, col.is_not(None))
+    return [float(v) for v in session.scalars(stmt)]
 
 
 def bucketed_series(session: Session, device_id: str, column: str, start: int, end: int,

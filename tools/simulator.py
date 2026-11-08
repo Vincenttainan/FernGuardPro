@@ -268,7 +268,11 @@ class Node:
             self.stats["poll_err"] += 1
             self.last_error = f"poll HTTP {r.status_code}"
             return
-        parts = r.text.strip().split(",")
+        self.apply_control_csv(r.text)
+
+    def apply_control_csv(self, text: str) -> None:
+        """套用 12 欄控制 CSV（與韌體相同的驗證與切換規則）。"""
+        parts = text.strip().split(",")
         try:
             mode, led, fan, req = parts[0], int(parts[1]), int(parts[2]), int(parts[3])
             incoming = AutoSettings(int(parts[4]), int(parts[5]), float(parts[6]), float(parts[7]), int(parts[8]),
@@ -305,19 +309,7 @@ class Node:
     def post_data(self) -> None:
         if self.pump or self.offline():
             return
-        valid = self.sensor_valid()
-        payload: dict[str, Any] = {
-            "temperature": round(self.temperature, 2) if valid and "temperature" in self.sensors else None,
-            "humidity": round(self.humidity, 2) if valid and "humidity" in self.sensors else None,
-            "light_raw": self.light if "light" in self.sensors else None,
-            "soil_raw": self.soil if "soil" in self.sensors else None,
-            "tds_raw": int(self.tds * 2.4) if "tds" in self.sensors else None,
-            "tds_voltage": round(self.tds / 500, 3) if "tds" in self.sensors else None,
-            "tds_ppm": round(self.tds, 2) if "tds" in self.sensors else None,
-            "led_state": self.led, "fan_state": self.fan, "pump_state": self.pump,
-            "control_mode": "MANUAL" if self.manual else "AUTO", "pump_cycles": self.pump_cycles,
-            "fw": FIRMWARE_VERSION, "uptime_s": int(self.uptime()), "rssi": int(-55 + self.rng.gauss(0, 4)),
-        }
+        payload = self.build_payload()
         try:
             r = self.http.post(f"{self.server}/api/v1/node/{self.id}/telemetry", json=payload, timeout=2)
         except requests.RequestException as error:
@@ -331,6 +323,22 @@ class Node:
             self.last_error = f"post HTTP {r.status_code}"
             if r.status_code == 401 and self.stats["post_err"] == 1:
                 log(f"{self.id}: ⚠️ 裝置金鑰被拒絕（401），請重新執行 seed_demo.py 或更新 sim_nodes.yaml")
+
+    def build_payload(self) -> dict[str, Any]:
+        valid = self.sensor_valid()
+        return {
+            "temperature": round(self.temperature, 2) if valid and "temperature" in self.sensors else None,
+            "humidity": round(self.humidity, 2) if valid and "humidity" in self.sensors else None,
+            "light_raw": self.light if "light" in self.sensors else None,
+            "soil_raw": self.soil if "soil" in self.sensors else None,
+            "tds_raw": int(self.tds * 2.4) if "tds" in self.sensors else None,
+            "tds_voltage": round(self.tds / 500, 3) if "tds" in self.sensors else None,
+            "tds_ppm": round(self.tds, 2) if "tds" in self.sensors else None,
+            "led_state": self.led, "fan_state": self.fan, "pump_state": self.pump,
+            "control_mode": "MANUAL" if self.manual else "AUTO", "pump_cycles": self.pump_cycles,
+            "fw": FIRMWARE_VERSION, "uptime_s": int(self.uptime()),
+            "rssi": max(-127, min(0, int(-55 + self.rng.gauss(0, 4)))),
+        }
 
     # ------------------------------------------------------------ main loop
     def run(self, stop: threading.Event) -> None:

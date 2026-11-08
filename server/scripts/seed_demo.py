@@ -1,5 +1,7 @@
 """建立 DEMO 資料：2 座溫室、6 個節點（1 實體＋5 模擬）、作物設定檔、告警規則、歷史資料。
 
+草莓二號溫室（gh-b）是 DEMO 溫室：伺服器啟動後會自動替其中的模擬節點產生資料（見 DEMO_GREENHOUSES）。
+
 ⚠️ 會刪除並重建 SQLite 中的所有資料表。
 
 用法（先啟用 .venv，在專案根目錄執行）：
@@ -14,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import random
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ from sqlalchemy import insert  # noqa: E402
 
 from fernguard import clock  # noqa: E402
 from fernguard.config import Config  # noqa: E402
+from fernguard.demo_feeder import history_row  # noqa: E402
 from fernguard.extensions import create_all, db_session, drop_all, init_engine  # noqa: E402
 from fernguard.models import AlertEvent, SensorReading  # noqa: E402
 from fernguard.services import devices as device_service  # noqa: E402
@@ -74,23 +76,6 @@ def load_keys(new_keys: bool) -> dict[str, str]:
     return {}
 
 
-def synth_point(climate: dict, ts: int, rng: random.Random) -> dict:
-    """日夜週期：14 點最熱、凌晨 2 點最冷；濕度與溫度反向。"""
-    hour = (ts % 86400) / 3600 + 8  # 轉成台灣時間
-    phase = math.cos((hour - 14) / 24 * 2 * math.pi)
-    temp = climate["temp"] + climate["temp_amp"] * phase + rng.gauss(0, 0.25)
-    humidity = min(98, max(20, climate["humidity"] - 6 * phase + rng.gauss(0, 1.2)))
-    daylight = max(0.0, math.sin((hour % 24 - 6) / 12 * math.pi)) if 6 <= hour % 24 <= 18 else 0.0
-    light = int(max(0, min(4095, 150 + 2600 * daylight + rng.gauss(0, 60))))
-    soil = int(max(0, min(4095, climate["soil"] - 250 * ((ts // 3600) % 12) / 12 + rng.gauss(0, 25))))
-    tds = climate["tds"] + rng.gauss(0, 8) if climate["tds"] else None
-    return {
-        "temperature": round(temp, 2), "humidity": round(humidity, 2), "light_raw": light, "soil_raw": soil,
-        "tds_ppm": round(tds, 2) if tds else None, "tds_voltage": round(tds / 500, 3) if tds else None,
-        "tds_raw": int(tds * 2.4) if tds else None,
-    }
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--history-days", type=float, default=3, help="產生幾天的歷史資料（0 = 不產生）")
@@ -126,16 +111,9 @@ def main() -> None:
         start = now - int(args.history_days * 86400)
         with db_session() as session:
             for dev in DEVICES:
-                rows = []
-                for ts in range(start, now - 60, args.step):
-                    point = synth_point(dev["climate"], ts, rng)
-                    sensors = set(dev["sensors"])
-                    if "tds" not in sensors:
-                        point.update(tds_ppm=None, tds_voltage=None, tds_raw=None)
-                    if "light" not in sensors:
-                        point["light_raw"] = None
-                    rows.append({"device_id": dev["id"], "ts": ts, "control_mode": "AUTO", "pump_cycles": 0,
-                                 "led_state": False, "fan_state": False, "pump_state": False, **point})
+                sensors = set(dev["sensors"])
+                rows = [history_row(dev["id"], sensors, dev["climate"], ts, rng)
+                        for ts in range(start, now - 60, args.step)]
                 session.execute(insert(SensorReading), rows)
                 total += len(rows)
 

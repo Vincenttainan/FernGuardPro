@@ -77,8 +77,9 @@ def create_app(config_object: Any = Config, overrides: dict[str, Any] | None = N
 
     # ---- 背景工作 ----
     if app.config["JOBS_ENABLED"]:
-        from . import jobs
+        from . import demo_feeder, jobs
 
         jobs.start(app.config)
+        demo_feeder.start(app.config)
 
     return app

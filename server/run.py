@@ -38,6 +38,8 @@ def main() -> None:
     print(f" 區域網路       http://{ip}:{port}")
     print(f" ESP32 SERVER_BASE_URL = \"http://{ip}:{port}\"")
     print(f" SQLite         {app.config['SQLITE_PATH']}")
+    if app.config["DEMO_GREENHOUSES"]:
+        print(f" DEMO 溫室      {app.config['DEMO_GREENHOUSES']}（模擬節點由伺服器自動產生資料）")
     print("=" * 60)
 
     if args.dev:

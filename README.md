@@ -96,6 +96,8 @@ python server/run.py                    # http://127.0.0.1:5001（帳號 admin�
 python tools/simulator.py               # 另開終端機：5 個模擬節點，可輸入 heat／offline 等指令
 ```
 
+草莓二號溫室（gh-b）是 DEMO 溫室：伺服器啟動後會自動替其中的模擬節點產生資料並補齊歷史曲線，不開模擬器也會顯示「在線」。可用 `server/.env` 的 `DEMO_GREENHOUSES` 調整（空字串＝關閉）。
+
 ### 6.3 前端
 
 ```powershell

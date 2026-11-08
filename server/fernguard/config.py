@@ -74,6 +74,9 @@ class Config:
     PRESENCE_SWEEP_SECONDS = 10
     RETENTION_SWEEP_SECONDS = 3600
 
+    # ---- DEMO 溫室（逗號分隔的溫室 ID；其中的模擬節點由伺服器自動產生資料，設為空字串關閉）----
+    DEMO_GREENHOUSES = os.environ.get("DEMO_GREENHOUSES", "gh-b")
+
     TESTING = False
 
 
@@ -83,6 +86,7 @@ class TestConfig(Config):
     ADMIN_USERNAME = "admin"
     ADMIN_PASSWORD = "test-password"
     JOBS_ENABLED = False
+    DEMO_GREENHOUSES = ""
     TELEGRAM_BOT_TOKEN = ""
     TELEGRAM_CHAT_ID = ""
     FRONTEND_DIST = ""  # 由測試自行指定
