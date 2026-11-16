@@ -1,0 +1,96 @@
+/* 場景上的浮動標籤：外層 .slot 由場景每個 frame 設定位置，內層負責外觀與狀態動畫 */
+
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  will-change: transform;
+}
+.slot > * {
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.slot.hidden > * {
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 650;
+  color: #f2f7f4;
+  background: rgba(8, 20, 14, 0.8);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--tone) 14%, transparent),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+}
+.hot {
+  transform: translateY(-6px) scale(1.1);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--tone) 40%, transparent),
+    0 0 22px color-mix(in srgb, var(--tone) 55%, transparent);
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 8px var(--tone);
+}
+.zone {
+  opacity: 0.92;
+}
+.value {
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+.alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--tone) 35%, transparent);
+  color: #fff;
+}
+
+.ghTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  white-space: nowrap;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(31, 122, 82, 0.88), rgba(16, 70, 48, 0.88));
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot > * {
+    transition: none;
+  }
+}

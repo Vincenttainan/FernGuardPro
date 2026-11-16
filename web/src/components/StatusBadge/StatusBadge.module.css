@@ -1,0 +1,45 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  font-weight: 650;
+  white-space: nowrap;
+  line-height: 1;
+}
+.md {
+  padding: 6px 11px;
+  font-size: var(--text-sm);
+}
+.sm {
+  padding: 4px 8px;
+  font-size: var(--text-xs);
+}
+.icon {
+  flex: none;
+}
+
+.good {
+  background: var(--status-good-bg);
+  color: var(--status-good-text);
+}
+.warning {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+.serious {
+  background: var(--status-serious-bg);
+  color: var(--status-serious-text);
+}
+.critical {
+  background: var(--status-critical-bg);
+  color: var(--status-critical-text);
+}
+.neutral {
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+}
+.info {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+}

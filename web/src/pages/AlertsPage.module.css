@@ -1,0 +1,17 @@
+.filters {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+}
+.filters .field {
+  min-width: 180px;
+}
+.summary {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  padding-bottom: 8px;
+}
