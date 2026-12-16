@@ -17,12 +17,16 @@ import type {
   HistoryResponse,
   NotificationChannel,
   Overview,
+  ApprovedPlantPhoto,
+  PlantAssessment,
   ProfilePreview,
   Severity,
   User,
 } from './types';
 
 const enc = encodeURIComponent;
+
+export type PlantRoi = [number, number, number, number];
 
 export interface AlertFilters {
   status?: 'active' | 'firing' | 'acknowledged' | 'resolved' | 'all';
@@ -97,6 +101,48 @@ export const api = {
   history: (id: string, metric: HistoryMetric, hours: number) =>
     apiRequest<HistoryResponse>(`/devices/${enc(id)}/history${query({ metric, hours })}`),
   deviceRules: (id: string) => apiRequest<AlertRule[]>(`/devices/${enc(id)}/alert-rules`),
+
+  plantLatest: (id: string) =>
+    apiRequest<PlantAssessment | null>(`/devices/${enc(id)}/plant-assessments/latest`),
+  plantRecent: (id: string) =>
+    apiRequest<PlantAssessment[]>(`/devices/${enc(id)}/plant-assessments/recent`),
+  plantApproved: (id: string) =>
+    apiRequest<ApprovedPlantPhoto[]>(`/devices/${enc(id)}/plant-assessments/approved`),
+  removePlantBaselinePhoto: (id: string, assessmentId: number) =>
+    apiRequest<{ id: number }>(`/devices/${enc(id)}/plant-assessments/${assessmentId}/remove-from-baseline`, {
+      method: 'POST',
+      body: {},
+    }),
+  plantPending: (id: string) =>
+    apiRequest<PlantAssessment[]>(`/devices/${enc(id)}/plant-assessments/pending`),
+  plantPhotoUrl: (id: string, assessmentId: number) =>
+    `/api/v1/devices/${enc(id)}/plant-assessments/${assessmentId}/photo`,
+  plantHeatmapUrl: (id: string, assessmentId: number) =>
+    `/api/v1/devices/${enc(id)}/plant-assessments/${assessmentId}/heatmap`,
+  uploadPlantPhoto: async (id: string, photo: File, roi: PlantRoi | null) => {
+    const photoBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result;
+        if (typeof result === 'string' && result.includes(',')) {
+          resolve(result.slice(result.indexOf(',') + 1));
+        } else {
+          reject(new Error('無法讀取照片'));
+        }
+      };
+      reader.onerror = () => reject(new Error('無法讀取照片'));
+      reader.readAsDataURL(photo);
+    });
+    return apiRequest<PlantAssessment>(`/devices/${enc(id)}/plant-assessments`, {
+      method: 'POST',
+      body: { photo_base64: photoBase64, roi },
+    });
+  },
+  approvePlantPhoto: (id: string, assessmentId: number) =>
+    apiRequest<{ id: number }>(`/devices/${enc(id)}/plant-assessments/${assessmentId}/approve`, {
+      method: 'POST',
+      body: {},
+    }),
 
   // alerts
   alerts: (filters: AlertFilters = {}) => apiRequest<AlertEvent[]>(`/alerts${query({ ...filters })}`),

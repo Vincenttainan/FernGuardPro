@@ -214,3 +214,19 @@ export interface CreatedDevice {
   device: Device;
   api_key: string;
 }
+
+export interface PlantAssessment {
+  id: number;
+  device_id: string;
+  assessed_at: number;
+  status: 'similar' | 'review' | 'retake';
+  score: number | null;
+  threshold: number | null;
+  model: string | null;
+  has_heatmap: boolean;
+}
+
+export interface ApprovedPlantPhoto extends PlantAssessment {
+  approved_at: number;
+  approved_by: string | null;
+}

@@ -107,6 +107,19 @@ npm run build      # 產生 web/dist，之後由 Flask 提供（DEMO 用）
 npm run dev        # 開發模式：http://localhost:5173（/api 自動轉給 Flask）
 ```
 
+### 6.3.1 使用植物外觀分析
+
+完成 Python 依賴安裝並建置或啟動前端後，以 `python server/run.py` 啟動 Flask。登入後前往任一裝置的「植物外觀」，即可上傳照片。新資料庫可以先依 6.2 建立示範裝置。
+
+專案附有 MobileNetV2 的 TorchVision `IMAGENET1K_V2` 官方預訓練權重和這棵植物的 17 張初始正常基準照片。後端啟動後會使用下列專案相對路徑，第一次分析時從磁碟載入模型。
+
+| 用途 | 預設路徑 | 自訂環境變數 |
+| --- | --- | --- |
+| 正常基準照片 | `assets/plant_health/baseline/` | `PLANT_HEALTH_BASELINE` |
+| MobileNetV2 權重 | `assets/plant_health/mobilenet_v2_imagenet1k_v2.pth` | `PLANT_HEALTH_WEIGHTS` |
+
+若要分析另一棵植物，請將 `PLANT_HEALTH_BASELINE` 指向存有 3 到 64 張該植株正常照片的資料夾。權重來源為 [TorchVision MobileNetV2](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.mobilenet_v2.html#torchvision.models.MobileNet_V2_Weights)。
+
 ### 6.4 ESP32
 
 複製 `esp32/fernguard/secrets.example.h` 成 `secrets.h`，填入 Wi-Fi、`SERVER_BASE_URL`（`run.py` 啟動時會印出）、`DEVICE_ID`、`DEVICE_KEY`，再用 Arduino IDE 燒錄。詳見 [docs/firmware-protocol.md](docs/firmware-protocol.md)。

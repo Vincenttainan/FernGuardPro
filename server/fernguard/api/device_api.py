@@ -8,11 +8,14 @@ from __future__ import annotations
 from flask import Blueprint, Response, jsonify, request
 
 from .. import clock
+from ..domain.errors import ValidationError
 from ..extensions import db
 from ..services import control as control_service
+from ..services import plant_health
 from ..services import telemetry as telemetry_service
 from ..services.devices import authenticate_device
 from ..services.notify import notifications
+from .common import ok
 
 bp = Blueprint("device_api", __name__, url_prefix="/api/v1/node")
 
@@ -30,6 +33,20 @@ def telemetry(device_id: str):
     session.commit()
     notifications.dispatch(items)
     return jsonify(status="ok")
+
+
+@bp.post("/<device_id>/plant-assessments")
+def assess_plant(device_id: str):
+    session = db()
+    device = _device(device_id)
+    request.max_content_length = plant_health.MAX_IMAGE_BYTES + 64 * 1024
+    photo = request.files.get("photo")
+    if photo is None:
+        raise ValidationError("請用 multipart 欄位 photo 上傳照片")
+    payload = photo.stream.read(plant_health.MAX_IMAGE_BYTES + 1)
+    result = plant_health.save_assessment(session, device.id, payload, clock.now())
+    session.commit()
+    return ok(result, 201)
 
 
 @bp.get("/<device_id>/control")
