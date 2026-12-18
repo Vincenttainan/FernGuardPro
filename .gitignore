@@ -41,3 +41,6 @@ web/coverage/
 
 # Test caches
 .pytest_cache/
+
+# Patrol photos uploaded by the phone app
+uploads/

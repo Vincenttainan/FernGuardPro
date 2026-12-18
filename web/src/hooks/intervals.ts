@@ -8,4 +8,5 @@ export const POLL = {
   alerts: 5000, // 告警
   history: 30000, // 歷史曲線
   audit: 15000,
+  photos: 10000, // 巡檢照片
 } as const;

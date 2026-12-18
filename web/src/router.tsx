@@ -6,6 +6,7 @@ import { DevicePage } from './pages/DevicePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { PatrolPhotosPage, PatrolPlantPage } from './pages/PatrolPhotosPage';
 import { AlertRulesTab } from './pages/settings/AlertRulesTab';
 import { DevicesTab } from './pages/settings/DevicesTab';
 import { GreenhousesTab } from './pages/settings/GreenhousesTab';
@@ -32,6 +33,8 @@ export const router = createBrowserRouter([
       // 3D 溫室世界（three.js 場景在頁面內延遲載入）
       { path: 'world', element: <WorldPage /> },
       { path: 'overview', element: <OverviewPage /> },
+      { path: 'photos', element: <PatrolPhotosPage /> },
+      { path: 'photos/:plant', element: <PatrolPlantPage /> },
       { path: 'devices/:deviceId', element: <DevicePage /> },
       { path: 'alerts', element: <AlertsPage /> },
       {

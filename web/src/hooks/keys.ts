@@ -21,4 +21,5 @@ export const keys = {
   allAlerts: ['alerts'] as const,
   audit: (params: Record<string, unknown>) => ['audit', params] as const,
   notifications: ['notifications'] as const,
+  patrolPhotos: ['patrol-photos'] as const,
 };

@@ -63,7 +63,7 @@ def create_app(config_object: Any = Config, overrides: dict[str, Any] | None = N
     notifications.configure(app.config)
 
     # ---- 路由 ----
-    from .api import auth_api, device_api, legacy, web_api
+    from .api import auth_api, device_api, legacy, plant_photos, plant_upload, web_api
     from .api.common import register_error_handlers
     from . import spa
 
@@ -71,6 +71,8 @@ def create_app(config_object: Any = Config, overrides: dict[str, Any] | None = N
     app.register_blueprint(auth_api.bp)
     app.register_blueprint(device_api.bp)
     app.register_blueprint(web_api.bp)
+    app.register_blueprint(plant_upload.bp)
+    app.register_blueprint(plant_photos.bp)
     if app.config["ENABLE_LEGACY_API"]:
         app.register_blueprint(legacy.bp)
     app.register_blueprint(spa.bp)

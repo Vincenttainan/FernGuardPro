@@ -19,6 +19,7 @@ import type {
   Overview,
   ApprovedPlantPhoto,
   PlantAssessment,
+  PlantPhotoList,
   ProfilePreview,
   Severity,
   User,
@@ -143,6 +144,11 @@ export const api = {
       method: 'POST',
       body: {},
     }),
+
+  // 巡檢照片（手機拍照後上傳到 Flask 的原始照片，與上面的健康辨識是兩條獨立流程）
+  patrolPhotos: () => apiRequest<PlantPhotoList>('/plant-photos'),
+  patrolPhotoUrl: (plant: string, name: string) => `/api/v1/plant-photos/${enc(plant)}/${enc(name)}`,
+  patrolThumbUrl: (plant: string, name: string) => `/api/v1/plant-photos/${enc(plant)}/${enc(name)}/thumb`,
 
   // alerts
   alerts: (filters: AlertFilters = {}) => apiRequest<AlertEvent[]>(`/alerts${query({ ...filters })}`),
