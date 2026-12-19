@@ -172,7 +172,7 @@ function PlantRegionPreview({
   );
 }
 
-function PlantPanel({ deviceId }: { deviceId: string }) {
+export function PlantPanel({ deviceId }: { deviceId: string }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [photo, setPhoto] = useState<File | null>(null);
@@ -630,8 +630,6 @@ export function DevicePage() {
           />
         </section>
       </div>
-
-      <PlantPanel key={device.id} deviceId={device.id} />
 
       {/* ---------- 歷史曲線 ---------- */}
       <section className={`panel ${styles.section}`} aria-labelledby="history-title">

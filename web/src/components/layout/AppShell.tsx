@@ -19,6 +19,7 @@ const NAV: { to: string; label: string; icon: Icon }[] = [
   { to: '/world', label: '3D 溫室', icon: Cube },
   { to: '/overview', label: '總覽', icon: SquaresFour },
   { to: '/photos', label: '巡檢照片', icon: Camera },
+  { to: '/plant-recognition', label: '植物辨識', icon: Camera },
   { to: '/alerts', label: '告警中心', icon: Bell },
   { to: '/settings', label: '設定', icon: Gear },
 ];

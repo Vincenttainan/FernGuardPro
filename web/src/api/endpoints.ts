@@ -19,6 +19,7 @@ import type {
   Overview,
   ApprovedPlantPhoto,
   PlantAssessment,
+  PatrolAssessment,
   PlantPhotoList,
   ProfilePreview,
   Severity,
@@ -41,6 +42,22 @@ function query(params: Record<string, string | number | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== '');
   if (!entries.length) return '';
   return '?' + entries.map(([k, v]) => `${enc(k)}=${enc(String(v))}`).join('&');
+}
+
+function readPhoto(photo: File) {
+  return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result;
+        if (typeof result === 'string' && result.includes(',')) {
+          resolve(result.slice(result.indexOf(',') + 1));
+        } else {
+          reject(new Error('無法讀取照片'));
+        }
+      };
+      reader.onerror = () => reject(new Error('無法讀取照片'));
+      reader.readAsDataURL(photo);
+    });
 }
 
 export const api = {
@@ -121,19 +138,7 @@ export const api = {
   plantHeatmapUrl: (id: string, assessmentId: number) =>
     `/api/v1/devices/${enc(id)}/plant-assessments/${assessmentId}/heatmap`,
   uploadPlantPhoto: async (id: string, photo: File, roi: PlantRoi | null) => {
-    const photoBase64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = reader.result;
-        if (typeof result === 'string' && result.includes(',')) {
-          resolve(result.slice(result.indexOf(',') + 1));
-        } else {
-          reject(new Error('無法讀取照片'));
-        }
-      };
-      reader.onerror = () => reject(new Error('無法讀取照片'));
-      reader.readAsDataURL(photo);
-    });
+    const photoBase64 = await readPhoto(photo);
     return apiRequest<PlantAssessment>(`/devices/${enc(id)}/plant-assessments`, {
       method: 'POST',
       body: { photo_base64: photoBase64, roi },
@@ -146,6 +151,15 @@ export const api = {
     }),
 
   // 巡檢照片（手機拍照後上傳到 Flask 的原始照片，與上面的健康辨識是兩條獨立流程）
+  patrolAssessments: () => apiRequest<PatrolAssessment[]>('/plant-recognition'),
+  reanalyzePatrol: (id: string, plantId: string) =>
+    apiRequest<{ reanalyzed: number }>(`/plant-recognition/${enc(id)}/${enc(plantId)}/reanalyze`, {
+      method: 'POST', body: {},
+    }),
+  uploadPatrolAssessment: async (photo: File) =>
+    apiRequest<PlantAssessment>('/plant-recognition', {
+      method: 'POST', body: { filename: photo.name, photo_base64: await readPhoto(photo) },
+    }),
   patrolPhotos: () => apiRequest<PlantPhotoList>('/plant-photos'),
   patrolPhotoUrl: (plant: string, name: string) => `/api/v1/plant-photos/${enc(plant)}/${enc(name)}`,
   patrolThumbUrl: (plant: string, name: string) => `/api/v1/plant-photos/${enc(plant)}/${enc(name)}/thumb`,

@@ -226,6 +226,14 @@ export interface PlantAssessment {
   has_heatmap: boolean;
 }
 
+export interface PatrolAssessment extends PlantAssessment {
+  manually_confirmed: boolean;
+  plant_id: string;
+  filename: string;
+  greenhouse_id: string;
+  greenhouse_name: string;
+}
+
 export interface ApprovedPlantPhoto extends PlantAssessment {
   approved_at: number;
   approved_by: string | null;

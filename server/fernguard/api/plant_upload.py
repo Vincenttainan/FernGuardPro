@@ -2,7 +2,7 @@
 
 獨立功能：把手機上傳的照片統一存成 uploads/car/car_yyyyMMdd_HHmmss.jpg，
 供網頁頂端的「Demo：自走車實拍」單株卡片展示。
-不寫資料庫、不呼叫 plant_health，因此不會影響既有的 telemetry／control／plant-assessments。
+原有路由提供單株 Demo 存圖。指定溫室的 /car/<greenhouse_id> 路由驗證裝置金鑰後也會保存辨識結果。
 """
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ from flask import Blueprint, current_app, request
 from .. import clock
 from ..config import PROJECT_DIR
 from ..domain.errors import DomainError, ValidationError
+from ..extensions import db
+from ..services import plant_health
+from ..services.devices import authenticate_device
 from .common import ok
 
 bp = Blueprint("plant_upload", __name__, url_prefix="/api/v1/upload")
@@ -41,7 +44,8 @@ def _unique_path(directory: Path, stamp: str) -> Path:
 
 
 @bp.post("/<plant>")
-def upload_photo(plant: str):
+@bp.post("/car/<greenhouse_id>", defaults={"plant": "car"})
+def upload_photo(plant: str, greenhouse_id: str | None = None):
     if not PLANT_ID_PATTERN.fullmatch(plant):
         raise ValidationError("植物編號只允許英數、底線、連字號（最長 32 字元）")
 
@@ -57,6 +61,14 @@ def upload_photo(plant: str):
     if not payload.startswith(JPEG_MAGIC):
         raise ValidationError("照片必須是 JPEG")
 
+    assessment = None
+    if greenhouse_id is not None:
+        session = db()
+        filename = photo.filename or ""
+        target = plant_health.patrol_target(session, greenhouse_id, filename)
+        authenticate_device(session, target[1].id, request.headers.get("X-Device-Key"))
+        assessment = plant_health.save_patrol_assessment(session, target, filename, payload, clock.now())
+
     root = upload_root().resolve()
     directory = (root / "car").resolve()
     if root not in directory.parents:
@@ -69,4 +81,8 @@ def upload_photo(plant: str):
         handle.write(payload)
 
     current_app.logger.info("Plant photo saved: car/%s (%d bytes)", path.name, len(payload))
-    return ok({"plant": "car", "path": f"car/{path.name}", "size": len(payload)}, 201)
+    result = {"plant": "car", "path": f"car/{path.name}", "size": len(payload)}
+    if assessment is not None:
+        session.commit()
+        result["assessment"] = assessment
+    return ok(result, 201)

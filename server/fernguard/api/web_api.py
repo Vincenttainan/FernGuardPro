@@ -172,6 +172,42 @@ def device_latest(device_id: str):
     return ok(data)
 
 
+@bp.get("/plant-recognition")
+def list_plant_recognition():
+    return ok(plant_health.patrol_assessments(db()))
+
+
+@bp.post("/plant-recognition/<greenhouse_id>")
+@bp.post("/plant-recognition", defaults={"greenhouse_id": None})
+def upload_plant_recognition(greenhouse_id: str | None):
+    # This authenticated browser endpoint uses the application's JSON contract.
+    request.max_content_length = 4 * ((plant_health.MAX_IMAGE_BYTES + 2) // 3) + 4096
+    body = json_body()
+    if (not isinstance(body, dict) or not isinstance(body.get("filename"), str)
+            or not isinstance(body.get("photo_base64"), str)):
+        raise ValidationError("請提供照片與檔名")
+    filename = body["filename"]
+    try:
+        payload = b64decode(body["photo_base64"], validate=True)
+    except (BinasciiError, ValueError) as exc:
+        raise ValidationError("照片編碼無效") from exc
+    session = db()
+    target = plant_health.patrol_target(session, greenhouse_id, filename)
+    result = plant_health.save_patrol_assessment(session, target, filename, payload, clock.now())
+    session.commit()
+    return ok(result, 201)
+
+
+@bp.post("/plant-recognition/<device_id>/<plant_id>/reanalyze")
+def reanalyze_patrol(device_id: str, plant_id: str):
+    json_body()
+    session = db()
+    device_service.require_device(session, device_id)
+    count = plant_health.reanalyze_patrol(session, device_id, plant_id)
+    session.commit()
+    return ok({"reanalyzed": count})
+
+
 @bp.post("/devices/<device_id>/plant-assessments")
 def upload_plant_assessment(device_id: str):
     session = db()

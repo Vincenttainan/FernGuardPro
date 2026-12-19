@@ -1,0 +1,20 @@
+.upload { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
+.upload label { display: grid; gap: 0.25rem; }
+.group { margin-top: 1rem; }
+.group summary { cursor: pointer; }
+.large, .small { display: grid; gap: 0.75rem; padding: 0; list-style: none; }
+.large {
+  grid-auto-flow: column;
+  grid-auto-columns: min(85%, 22rem);
+  overflow-x: auto;
+  padding: 0.125rem 0.125rem 0.65rem;
+  scroll-snap-type: x proximity;
+  scrollbar-color: #83968d #242d29;
+}
+.large > li { scroll-snap-align: start; }
+.small { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); }
+.large li, .small li { display: grid; gap: 0.25rem; overflow-wrap: anywhere; }
+.large li { border: 1px solid #e86e6e; border-radius: 0.5rem; padding: 0.5rem; }
+.large img, .small img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.review { color: #ff8585; }
+.healthy { color: #72d9a6; }

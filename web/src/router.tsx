@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { AppShell } from './components/layout/AppShell';
 import { AlertsPage } from './pages/AlertsPage';
+import { PlantHealthPage } from './pages/PlantHealthPage';
 import { DevicePage } from './pages/DevicePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -33,6 +34,7 @@ export const router = createBrowserRouter([
       // 3D 溫室世界（three.js 場景在頁面內延遲載入）
       { path: 'world', element: <WorldPage /> },
       { path: 'overview', element: <OverviewPage /> },
+      { path: 'plant-recognition', element: <PlantHealthPage /> },
       { path: 'photos', element: <PatrolPhotosPage /> },
       { path: 'photos/:plant', element: <PatrolPlantPage /> },
       { path: 'devices/:deviceId', element: <DevicePage /> },

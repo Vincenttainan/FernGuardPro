@@ -79,6 +79,16 @@ class PlantAssessment(Base):
     heatmap: Mapped[Optional["PlantAssessmentHeatmap"]] = relationship(viewonly=True, uselist=False)
 
 
+class PatrolAssessment(Base):
+    __tablename__ = "patrol_assessments"
+
+    assessment_id: Mapped[int] = mapped_column(
+        ForeignKey("plant_assessments.id", ondelete="CASCADE"), primary_key=True
+    )
+    plant_id: Mapped[str] = mapped_column(String(32))
+    filename: Mapped[str] = mapped_column(String(255))
+
+
 class PlantAssessmentHeatmap(Base):
     __tablename__ = "plant_assessment_heatmaps"
 
