@@ -1,7 +1,10 @@
 """網頁端 API（需要登入）。路徑與欄位定義見 docs/api.md。"""
 from __future__ import annotations
 
-from flask import Blueprint, request
+from base64 import b64decode
+from binascii import Error as BinasciiError
+
+from flask import Blueprint, Response, request
 from flask_login import login_required
 
 from .. import clock
@@ -13,6 +16,7 @@ from ..services import control as control_service
 from ..services import devices as device_service
 from ..services import history as history_service
 from ..services import overview as overview_service
+from ..services import plant_health
 from ..services import settings as settings_service
 from ..services.alert_engine import engine as alert_engine
 from ..services.notify import notifications
@@ -166,6 +170,128 @@ def device_latest(device_id: str):
     data["settings"] = settings_view(settings)
     session.commit()
     return ok(data)
+
+
+@bp.get("/plant-recognition")
+def list_plant_recognition():
+    return ok(plant_health.patrol_assessments(db()))
+
+
+@bp.post("/plant-recognition/<greenhouse_id>")
+@bp.post("/plant-recognition", defaults={"greenhouse_id": None})
+def upload_plant_recognition(greenhouse_id: str | None):
+    # This authenticated browser endpoint uses the application's JSON contract.
+    request.max_content_length = 4 * ((plant_health.MAX_IMAGE_BYTES + 2) // 3) + 4096
+    body = json_body()
+    if (not isinstance(body, dict) or not isinstance(body.get("filename"), str)
+            or not isinstance(body.get("photo_base64"), str)):
+        raise ValidationError("請提供照片與檔名")
+    filename = body["filename"]
+    try:
+        payload = b64decode(body["photo_base64"], validate=True)
+    except (BinasciiError, ValueError) as exc:
+        raise ValidationError("照片編碼無效") from exc
+    session = db()
+    target = plant_health.patrol_target(session, greenhouse_id, filename)
+    result = plant_health.save_patrol_assessment(session, target, filename, payload, clock.now())
+    session.commit()
+    return ok(result, 201)
+
+
+@bp.post("/plant-recognition/<device_id>/<plant_id>/reanalyze")
+def reanalyze_patrol(device_id: str, plant_id: str):
+    json_body()
+    session = db()
+    device_service.require_device(session, device_id)
+    count = plant_health.reanalyze_patrol(session, device_id, plant_id)
+    session.commit()
+    return ok({"reanalyzed": count})
+
+
+@bp.post("/devices/<device_id>/plant-assessments")
+def upload_plant_assessment(device_id: str):
+    session = db()
+    device = device_service.require_device(session, device_id)
+    request.max_content_length = 4 * ((plant_health.MAX_IMAGE_BYTES + 2) // 3) + 1024
+    body = json_body()
+    encoded = body.get("photo_base64") if isinstance(body, dict) else None
+    if not isinstance(encoded, str):
+        raise ValidationError("請提供 photo_base64")
+    try:
+        payload = b64decode(encoded, validate=True)
+    except (BinasciiError, ValueError) as exc:
+        raise ValidationError("照片編碼無效") from exc
+    roi = plant_health.parse_roi(body.get("roi"))
+    result = plant_health.save_assessment(session, device.id, payload, clock.now(), roi=roi)
+    session.commit()
+    return ok(result, 201)
+
+
+@bp.get("/devices/<device_id>/plant-assessments/latest")
+def latest_plant_assessment(device_id: str):
+    session = db()
+    device_service.require_device(session, device_id)
+    item = plant_health.latest(session, device_id)
+    return ok(plant_health.view(item) if item is not None else None)
+
+
+@bp.get("/devices/<device_id>/plant-assessments/recent")
+def recent_plant_assessments(device_id: str):
+    session = db()
+    device_service.require_device(session, device_id)
+    return ok(plant_health.recent(session, device_id))
+
+
+@bp.get("/devices/<device_id>/plant-assessments/approved")
+def approved_plant_assessments(device_id: str):
+    session = db()
+    device_service.require_device(session, device_id)
+    return ok(plant_health.approved_photos(session, device_id))
+
+
+@bp.post("/devices/<device_id>/plant-assessments/<int:assessment_id>/remove-from-baseline")
+def remove_plant_baseline_photo(device_id: str, assessment_id: int):
+    json_body()
+    session = db()
+    result = plant_health.remove_from_baseline(session, device_id, assessment_id)
+    session.commit()
+    return ok(result)
+
+
+@bp.get("/devices/<device_id>/plant-assessments/pending")
+def pending_plant_assessments(device_id: str):
+    session = db()
+    device_service.require_device(session, device_id)
+    return ok(plant_health.pending(session, device_id))
+
+
+@bp.get("/devices/<device_id>/plant-assessments/<int:assessment_id>/photo")
+def plant_assessment_photo(device_id: str, assessment_id: int):
+    photo = plant_health.require_photo(db(), device_id, assessment_id)
+    mimetype = "image/png" if photo.payload.startswith(bytes.fromhex("89504e470d0a1a0a")) else "image/jpeg"
+    return Response(photo.payload, mimetype=mimetype, headers={
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+@bp.get("/devices/<device_id>/plant-assessments/<int:assessment_id>/heatmap")
+def plant_assessment_heatmap(device_id: str, assessment_id: int):
+    png = plant_health.require_heatmap(db(), device_id, assessment_id)
+    return Response(png, mimetype="image/png", headers={
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+@bp.post("/devices/<device_id>/plant-assessments/<int:assessment_id>/approve")
+def approve_plant_assessment(device_id: str, assessment_id: int):
+    if request.headers.get("Origin") is not None:
+        json_body()
+    session = db()
+    result = plant_health.approve(session, device_id, assessment_id, actor(), clock.now())
+    session.commit()
+    return ok(result)
 
 
 @bp.patch("/devices/<device_id>")

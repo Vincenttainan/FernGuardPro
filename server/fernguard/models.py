@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from flask_login import UserMixin
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .extensions import Base
@@ -63,6 +63,51 @@ class Device(Base):
     latest: Mapped[Optional["DeviceLatest"]] = relationship(cascade="all, delete-orphan", uselist=False)
     control: Mapped[Optional["DeviceControl"]] = relationship(cascade="all, delete-orphan", uselist=False)
     settings: Mapped[Optional["DeviceSettings"]] = relationship(cascade="all, delete-orphan", uselist=False)
+
+
+class PlantAssessment(Base):
+    __tablename__ = "plant_assessments"
+    __table_args__ = (Index("ix_plant_assessments_device_id_id", "device_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    assessed_at: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    threshold: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    model: Mapped[Optional[str]] = mapped_column(String(48), nullable=True)
+    heatmap: Mapped[Optional["PlantAssessmentHeatmap"]] = relationship(viewonly=True, uselist=False)
+
+
+class PatrolAssessment(Base):
+    __tablename__ = "patrol_assessments"
+
+    assessment_id: Mapped[int] = mapped_column(
+        ForeignKey("plant_assessments.id", ondelete="CASCADE"), primary_key=True
+    )
+    plant_id: Mapped[str] = mapped_column(String(32))
+    filename: Mapped[str] = mapped_column(String(255))
+
+
+class PlantAssessmentHeatmap(Base):
+    __tablename__ = "plant_assessment_heatmaps"
+
+    assessment_id: Mapped[int] = mapped_column(
+        ForeignKey("plant_assessments.id", ondelete="CASCADE"), primary_key=True
+    )
+    png: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+class PlantAssessmentPhoto(Base):
+    __tablename__ = "plant_assessment_photos"
+
+    assessment_id: Mapped[int] = mapped_column(
+        ForeignKey("plant_assessments.id", ondelete="CASCADE"), primary_key=True
+    )
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    embedding: Mapped[Optional[list[float]]] = mapped_column(JSON(none_as_null=True), nullable=True)
+    approved_at: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    approved_by: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
 
 
 class DeviceLatest(Base):

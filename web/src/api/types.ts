@@ -214,3 +214,59 @@ export interface CreatedDevice {
   device: Device;
   api_key: string;
 }
+
+export interface PlantAssessment {
+  id: number;
+  device_id: string;
+  assessed_at: number;
+  status: 'similar' | 'review' | 'retake';
+  score: number | null;
+  threshold: number | null;
+  model: string | null;
+  has_heatmap: boolean;
+}
+
+export interface PatrolAssessment extends PlantAssessment {
+  manually_confirmed: boolean;
+  plant_id: string;
+  filename: string;
+  greenhouse_id: string;
+  greenhouse_name: string;
+}
+
+export interface ApprovedPlantPhoto extends PlantAssessment {
+  approved_at: number;
+  approved_by: string | null;
+}
+
+/** 手機上傳的巡檢照片（GET /plant-photos） */
+export interface PlantPhoto {
+  name: string;
+  /** 拍攝時間（epoch 秒，取自檔名） */
+  taken_at: number;
+  size: number;
+  /** car＝手機上傳的自走車實拍（檔名結尾 _car）；manual＝手動放進資料夾的照片 */
+  source: 'car' | 'manual';
+}
+
+export interface PlantPhotoDevice {
+  id: string;
+  name: string;
+  zone: string;
+  greenhouse_id: string;
+  greenhouse_name: string;
+}
+
+export interface PlantPhotoGroup {
+  plant: string;
+  /** server/plant_map.json 登記的節點；null = 尚未指定區域 */
+  device_id: string | null;
+  device: PlantPhotoDevice | null;
+  /** 新到舊 */
+  photos: PlantPhoto[];
+}
+
+export interface PlantPhotoList {
+  generated_at: number;
+  plants: PlantPhotoGroup[];
+}

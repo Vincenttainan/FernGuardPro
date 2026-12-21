@@ -1,8 +1,10 @@
 import { ArrowRight } from '@phosphor-icons/react';
-import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError, errorMessage } from '../api/client';
-import type { ActuatorKey, AlertRule, DeviceDetail, HistoryMetric } from '../api/types';
+import { api, type PlantRoi } from '../api/endpoints';
+import type { ActuatorKey, AlertRule, DeviceDetail, HistoryMetric, PlantAssessment } from '../api/types';
 import { ActuatorPanel } from '../components/ActuatorPanel/ActuatorPanel';
 import { AlertList } from '../components/AlertList/AlertList';
 import { HistoryChart, type ThresholdLine } from '../components/HistoryChart/HistoryChart';
@@ -13,6 +15,7 @@ import { StatusBadge } from '../components/StatusBadge/StatusBadge';
 import { ThresholdForm } from '../components/ThresholdForm/ThresholdForm';
 import { CONTROL_FIELDS } from '../lib/controlFields';
 import { useToast } from '../components/Toast/ToastProvider';
+import { POLL } from '../hooks/intervals';
 import { useAudit } from '../hooks/useAdmin';
 import { useAckAlert } from '../hooks/useAlerts';
 import {
@@ -58,6 +61,341 @@ function thresholdsFor(rules: AlertRule[] | undefined, metric: HistoryMetric): T
   return (rules ?? [])
     .filter((r) => r.enabled && r.metric === alertMetric)
     .map((r) => ({ value: r.threshold, label: r.operator === 'gt' ? '上限' : '下限' }));
+}
+
+const PLANT_STATUS: Record<PlantAssessment['status'], string> = {
+  similar: '健康',
+  review: '疑似不健康',
+  retake: '影像不足，請重拍',
+};
+
+function PlantStatus({
+  status,
+  manuallyConfirmed = false,
+}: {
+  status: PlantAssessment['status'];
+  manuallyConfirmed?: boolean;
+}) {
+  const shownStatus = manuallyConfirmed ? 'similar' : status;
+  const tone = shownStatus === 'similar' ? styles.plantHealthy : shownStatus === 'review' ? styles.plantReview : '';
+  return (
+    <span>
+      <strong className={`${styles.plantStatus} ${tone}`}>{PLANT_STATUS[shownStatus]}</strong>
+      {manuallyConfirmed && <span className="muted small">（人工確認）</span>}
+    </span>
+  );
+}
+
+function AssessmentImage({ item, alt, lazy = false }: { item: PlantAssessment; alt: string; lazy?: boolean }) {
+  const photo = api.plantPhotoUrl(item.device_id, item.id);
+  const heatmap = api.plantHeatmapUrl(item.device_id, item.id);
+  const loading = lazy ? 'lazy' : undefined;
+
+  return (
+    <div className={styles.plantImages}>
+      <figure>
+        <a href={photo} target="_blank" rel="noreferrer">
+          <img src={photo} alt={alt} loading={loading} />
+        </a>
+        {item.has_heatmap && <figcaption>原圖</figcaption>}
+      </figure>
+      {item.has_heatmap && (
+        <figure>
+          <a href={heatmap} target="_blank" rel="noreferrer">
+            <img src={heatmap} alt="疑似外觀差異的熱力圖" loading={loading} />
+          </a>
+          <figcaption>差異熱力圖</figcaption>
+        </figure>
+      )}
+    </div>
+  );
+}
+
+function PlantRegionPreview({
+  url,
+  roi,
+  onChange,
+}: {
+  url: string;
+  roi: PlantRoi | null;
+  onChange: (roi: PlantRoi | null) => void;
+}) {
+  const [drawing, setDrawing] = useState<PlantRoi | null>(null);
+  const start = useRef<[number, number] | null>(null);
+
+  function point(event: ReactPointerEvent<SVGSVGElement>): [number, number] {
+    const box = event.currentTarget.getBoundingClientRect();
+    const clamp = (value: number) => Math.min(1, Math.max(0, value));
+    return [clamp((event.clientX - box.left) / box.width), clamp((event.clientY - box.top) / box.height)];
+  }
+
+  function rectangle(first: [number, number], second: [number, number]): PlantRoi {
+    return [Math.min(first[0], second[0]), Math.min(first[1], second[1]),
+      Math.max(first[0], second[0]), Math.max(first[1], second[1])];
+  }
+
+  const box = drawing ?? roi;
+  return (
+    <div className={styles.plantRegion}>
+      <p className="panel-hint">選填。拖曳框住整株葉片，讓熱力圖專注在植株上。</p>
+      {url && (
+        <div className={styles.plantRegionCanvas}>
+          <img src={url} alt="待上傳的整株照片" />
+          <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-label="植株框選區"
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              start.current = point(event);
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setDrawing(null);
+            }}
+            onPointerMove={(event) => {
+              if (start.current) setDrawing(rectangle(start.current, point(event)));
+            }}
+            onPointerUp={(event) => {
+              if (!start.current) return;
+              const next = rectangle(start.current, point(event));
+              start.current = null;
+              setDrawing(null);
+              if (next[2] - next[0] >= 0.1 && next[3] - next[1] >= 0.1) onChange(next);
+            }}
+            onPointerCancel={() => {
+              start.current = null;
+              setDrawing(null);
+            }}>
+            {box && <rect x={box[0]} y={box[1]} width={box[2] - box[0]} height={box[3] - box[1]}
+              vectorEffect="non-scaling-stroke" />}
+          </svg>
+        </div>
+      )}
+      {roi && <button className="btn btn-sm" type="button" onClick={() => onChange(null)}>清除框選</button>}
+    </div>
+  );
+}
+
+export function PlantPanel({ deviceId }: { deviceId: string }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [roi, setRoi] = useState<PlantRoi | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const approvalDialog = useRef<HTMLDialogElement>(null);
+  const [reviewItem, setReviewItem] = useState<PlantAssessment | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [undoId, setUndoId] = useState<number | null>(null);
+  const queryKey = ['plant-assessments', deviceId];
+  const recent = useQuery({
+    queryKey: [...queryKey, 'recent'],
+    queryFn: () => api.plantRecent(deviceId),
+    refetchInterval: POLL.live,
+  });
+  const approved = useQuery({
+    queryKey: [...queryKey, 'approved'],
+    queryFn: () => api.plantApproved(deviceId),
+    refetchInterval: POLL.live,
+  });
+  const approvedIds = new Set(approved.data?.map((item) => item.id));
+  const pending = useQuery({
+    queryKey: [...queryKey, 'pending'],
+    queryFn: () => api.plantPending(deviceId),
+    refetchInterval: POLL.live,
+  });
+  const upload = useMutation({
+    mutationFn: ({ file, region }: { file: File; region: PlantRoi | null }) => api.uploadPlantPhoto(deviceId, file, region),
+    onSuccess: async () => {
+      setPhoto(null);
+      setPreviewUrl(null);
+      setRoi(null);
+      if (fileInput.current) fileInput.current.value = '';
+      await queryClient.invalidateQueries({ queryKey });
+      toast.success('已完成照片比對');
+    },
+  });
+  const approve = useMutation({
+    mutationFn: (id: number) => api.approvePlantPhoto(deviceId, id),
+    onSuccess: async (_, id) => {
+      approvalDialog.current?.close();
+      setUndoId(id);
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => api.removePlantBaselinePhoto(deviceId, id),
+    onSuccess: async (_, id) => {
+      setUndoId((previous) => previous === id ? null : previous);
+      await queryClient.invalidateQueries({ queryKey });
+      toast.success('已移出基準');
+    },
+  });
+
+  function confirmApproval(item: PlantAssessment) {
+    approve.reset();
+    setReviewItem(item);
+    setConfirmed(false);
+    approvalDialog.current?.showModal();
+  }
+
+  return (
+    <section className={`panel ${styles.section}`} aria-labelledby="plant-panel-title">
+      <div className="panel-header">
+        <div>
+          <h2 id="plant-panel-title" className="panel-title">植物外觀</h2>
+          <p className="panel-hint">上傳這棵植物的整株照片，可使用 JPEG 或 PNG（最多 8 MiB）。</p>
+        </div>
+      </div>
+      <form className={styles.plantUpload} onSubmit={(event) => {
+        event.preventDefault();
+        if (!photo || upload.isPending) return;
+        if (photo.size > 8 * 1024 * 1024) {
+          toast.error('照片過大', '請選擇 8 MiB 以內的 JPEG 或 PNG');
+          return;
+        }
+        upload.mutate({ file: photo, region: roi });
+      }}>
+        <div>
+          <label htmlFor="plant-photo">整株照片</label>
+          <input id="plant-photo" ref={fileInput} type="file" accept="image/jpeg,image/png"
+            disabled={upload.isPending} onChange={(event) => {
+              const selected = event.target.files?.[0] ?? null;
+              setPhoto(selected);
+              setPreviewUrl(selected ? URL.createObjectURL(selected) : null);
+              setRoi(null);
+            }} />
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={!photo || upload.isPending}>
+          {upload.isPending ? '正在比對…' : '上傳並比對'}
+        </button>
+        {previewUrl && <PlantRegionPreview key={previewUrl} url={previewUrl} roi={roi} onChange={setRoi} />}
+      </form>
+      {upload.isError && <p className="notice critical" role="alert">{errorMessage(upload.error)}</p>}
+
+      <h3>最近 3 張照片</h3>
+      {recent.isPending && <p className="muted">載入中…</p>}
+      {recent.isError && <p className="notice critical" role="alert">{errorMessage(recent.error)}</p>}
+      {recent.data?.length === 0 && <p className="muted">還沒有比對紀錄。</p>}
+      {!!recent.data?.length && (
+        <ul className={styles.plantRecent} aria-live="polite">
+          {recent.data.map((item) => {
+            const manuallyConfirmed = approvedIds.has(item.id);
+            return (
+              <li key={item.id}>
+                <details className={styles.plantRecentItem} name="plant-recent-photo">
+                  <summary>
+                    <img src={api.plantPhotoUrl(deviceId, item.id)} alt="" />
+                    <span className={styles.plantRecentMeta}>
+                      <PlantStatus status={item.status} manuallyConfirmed={manuallyConfirmed} />
+                      <span className="muted small">{fmtFull(item.assessed_at)}</span>
+                    </span>
+                  </summary>
+                  <div className={styles.plantRecentBody}>
+                    <AssessmentImage item={item} alt={`比對照片 ${item.id}`} lazy />
+                    {item.score !== null && item.threshold !== null && (
+                      <span>{manuallyConfirmed ? '原始距離' : '距離'} {item.score.toFixed(3)}，門檻 {item.threshold.toFixed(3)}</span>
+                    )}
+                    {item.has_heatmap && (
+                      <span className="muted small">
+                        {manuallyConfirmed ? '熱力圖來自人工確認前的判定。' : '紅色標出建議複查的區域。'}
+                      </span>
+                    )}
+                    {!manuallyConfirmed && item.status === 'review' && !item.has_heatmap && (
+                      <span className="muted small">目前無法定位，可框住植株後重傳。</span>
+                    )}
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {undoId !== null && (
+        <div className={styles.plantUndo}>
+          <span role="status">照片已加入正常基準。</span>
+          <button className="btn btn-sm" type="button" disabled={remove.isPending}
+            onClick={() => remove.mutate(undoId)}>復原</button>
+        </div>
+      )}
+      <details className={styles.plantDisclosure}>
+        <summary>
+          待確認照片
+          {pending.data && <span className={styles.plantCount}>{pending.data.length} 張</span>}
+        </summary>
+        <p className="panel-hint">確認是同一棵植物、影像清楚且沒有明顯異常後，再加入基準。</p>
+        {pending.isPending && <p className="muted">載入中…</p>}
+        {pending.isError && <p className="notice critical" role="alert">{errorMessage(pending.error)}</p>}
+        {pending.data?.length === 0 && <p className="muted">目前沒有待確認照片。</p>}
+        {!!pending.data?.length && (
+          <ul className={styles.plantGrid}>
+            {pending.data.map((item) => (
+              <li key={item.id}>
+                <AssessmentImage item={item} alt={`待確認照片 ${item.id}`} lazy />
+                <PlantStatus status={item.status} />
+                <span className="muted">{fmtFull(item.assessed_at)}</span>
+                <button className="btn btn-sm" type="button" disabled={approve.isPending}
+                  onClick={() => confirmApproval(item)}>加入基準</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+      {remove.isError && <p className="notice critical" role="alert">{errorMessage(remove.error)}</p>}
+      <details className={styles.plantDisclosure}>
+        <summary>
+          已加入基準
+          {approved.data && <span className={styles.plantCount}>{approved.data.length} 張</span>}
+        </summary>
+        {approved.isPending && <p className="muted">載入中…</p>}
+        {approved.isError && <p className="notice critical" role="alert">{errorMessage(approved.error)}</p>}
+        {approved.data?.length === 0 && <p className="muted">目前沒有手動加入的基準照片。</p>}
+        {!!approved.data?.length && (
+          <ul className={styles.plantGrid}>
+            {approved.data.map((item) => {
+              const url = api.plantPhotoUrl(deviceId, item.id);
+              return (
+                <li key={item.id}>
+                  <a href={url} target="_blank" rel="noreferrer">
+                    <img src={url} alt={`基準照片 ${item.id}`} loading="lazy" />
+                  </a>
+                  <PlantStatus status={item.status} manuallyConfirmed />
+                  <span className="muted">{fmtFull(item.approved_at)}{item.approved_by && ` · ${item.approved_by}`}</span>
+                  <button className="btn btn-sm" type="button" disabled={remove.isPending} onClick={() => {
+                    if (window.confirm('確定移出基準？這張照片將回到待確認清單。')) {
+                      remove.mutate(item.id);
+                    }
+                  }}>移出基準</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </details>
+      <dialog ref={approvalDialog} className={styles.plantDialog} aria-labelledby="plant-confirm-title"
+        onCancel={(event) => { if (approve.isPending) event.preventDefault(); }}
+        onClose={() => setReviewItem(null)}>
+        {reviewItem && (
+          <>
+            <h3 id="plant-confirm-title">確認加入正常基準</h3>
+            <img src={api.plantPhotoUrl(deviceId, reviewItem.id)} alt="核准前預覽原圖" />
+            <p>原判定 <PlantStatus status={reviewItem.status} /></p>
+            <label className={styles.plantConfirm}>
+              <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+              <span>我確認是同一棵植物、照片清楚，且植株外觀正常。</span>
+            </label>
+            {approve.isError && <p className="notice critical" role="alert">{errorMessage(approve.error)}</p>}
+            <div className={styles.plantDialogActions}>
+              <button className="btn" type="button" disabled={approve.isPending}
+                onClick={() => approvalDialog.current?.close()}>取消</button>
+              <button className="btn btn-primary" type="button" disabled={!confirmed || approve.isPending}
+                onClick={() => approve.mutate(reviewItem.id)}>確認加入</button>
+            </div>
+          </>
+        )}
+      </dialog>
+    </section>
+  );
 }
 
 export function DevicePage() {

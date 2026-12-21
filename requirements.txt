@@ -7,3 +7,6 @@ waitress==3.0.2
 python-dotenv==1.2.4
 requests==2.34.2
 PyYAML==6.0.3
+Pillow>=10.4
+torch>=2.4
+torchvision>=0.19
