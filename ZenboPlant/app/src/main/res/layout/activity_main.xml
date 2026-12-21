@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F3F7F4">
+
+    <!-- 原有導覽主畫面 -->
+    <LinearLayout
+        android:id="@+id/layoutGuide"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F3F7F4"
+        android:orientation="horizontal"
+        android:padding="28dp"
+        android:visibility="visible">
+
+        <!-- 左欄：標題、AI 對話顯示區、追問、測驗與推薦 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="24dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="智慧植物園導覽"
+                android:textColor="#1B4332"
+                android:textSize="32sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="點選右側植物，讓我為你即時解說"
+                android:textColor="#52796F"
+                android:textSize="16sp" />
+
+            <!-- AI 導覽字幕卡片（可捲動） -->
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginBottom="16dp"
+                android:layout_weight="1"
+                android:background="#FFFFFF"
+                android:elevation="4dp"
+                android:fillViewport="true"
+                android:padding="20dp">
+
+                <TextView
+                    android:id="@+id/tvStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:lineSpacingExtra="8dp"
+                    android:text="歡迎來到植物園！\n請點選右側想認識的植物。"
+                    android:textColor="#2B2D42"
+                    android:textSize="22sp" />
+            </ScrollView>
+
+            <!-- 快捷追問列 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnAskCare"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1"
+                    android:background="#FFFFFF"
+                    android:elevation="2dp"
+                    android:text="💧 怎麼照顧？"
+                    android:textAllCaps="false"
+                    android:textColor="#1B4332"
+                    android:textSize="18sp" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnAskFact"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_weight="1"
+                    android:background="#FFFFFF"
+                    android:elevation="2dp"
+                    android:text="💡 趣味冷知識"
+                    android:textAllCaps="false"
+                    android:textColor="#1B4332"
+                    android:textSize="18sp" />
+            </LinearLayout>
+
+            <!-- 測驗與植栽推薦列 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnQuiz"
+                    android:layout_width="0dp"
+                    android:layout_height="58dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1"
+                    android:background="#2E7D32"
+                    android:elevation="4dp"
+                    android:text="🎯 挑戰植物小測驗"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnOpenRecommend"
+                    android:layout_width="0dp"
+                    android:layout_height="58dp"
+                    android:layout_weight="1"
+                    android:background="#1B4332"
+                    android:elevation="4dp"
+                    android:text="🛍️ 植栽選購推薦"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 右欄：2x2 植物選擇卡片 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- 第一排：龜背芋、含羞草 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginBottom="16dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnPlant1"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="16dp"
+                    android:layout_weight="1"
+                    android:background="#FFFFFF"
+                    android:elevation="4dp"
+                    android:text="🌿\n龜背芋\n\n熱帶裂葉明星"
+                    android:textAllCaps="false"
+                    android:textColor="#1B4332"
+                    android:textSize="20sp" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnPlant2"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="#FFFFFF"
+                    android:elevation="4dp"
+                    android:text="🌱\n含羞草\n\n一碰就害羞閉合"
+                    android:textAllCaps="false"
+                    android:textColor="#1B4332"
+                    android:textSize="20sp" />
+            </LinearLayout>
+
+            <!-- 第二排：捕蠅草、鹿角蕨 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnPlant3"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="16dp"
+                    android:layout_weight="1"
+                    android:background="#FFFFFF"
+                    android:elevation="4dp"
+                    android:text="🪴\n捕蠅草\n\n反應超快食蟲草"
+                    android:textAllCaps="false"
+                    android:textColor="#1B4332"
+                    android:textSize="20sp" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnPlant4"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="#FFFFFF"
+                    android:elevation="4dp"
+                    android:text="🦌\n鹿角蕨\n\n森林裡的鹿角精靈"
+                    android:textAllCaps="false"
+                    android:textColor="#1B4332"
+                    android:textSize="20sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 植栽選購推薦頁（同色系雙欄卡片風格） -->
+    <include
+        layout="@layout/layout_recommend"
+        android:visibility="gone" />
+
+</FrameLayout>
