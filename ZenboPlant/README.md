@@ -12,7 +12,7 @@
 
 1. **鏡頭自動迎賓與定時畫面回切**
     * 透過人臉偵測觸發迎賓語音，搭配綠色輪燈提示與 `speak` 語音朗讀（冷卻時間 30 秒）。
-    * 系統透過 `scheduleReturnToGuide` 搭配 `Handler.postDelayed`，在指定秒數後自動將導覽頁面拉回前景並解鎖互動按鈕，避免被系統覆蓋。
+    * 系統透過 `scheduleReturnToGuide` 搭配 `Handler.postDelayed`，在指定秒數後切回導覽頁面並解鎖互動按鈕。
 
 2. **座標向量轉換與純平移導航**
     * 依 `savedLocations` 設定的 `[x, y, targetYaw]` 絕對座標，透過向量轉換計算出當前面向的局部區域位移 `localX`、`localY` 與旋轉角度 `deg`。
@@ -34,13 +34,14 @@
 
 ## 環境與 API Key 設定
 
-1. **設定 OpenAI API Key（`local.properties`）**
-   在專案根目錄的 `local.properties` 加入（請勿將金鑰提交至版本控制）：
+1. **自行提供 OpenAI API Key（`local.properties`）**
+   本專案不提供 API Key。要使用 AI 導覽與推薦功能，請自行準備有效的 OpenAI API Key，並在專案根目錄的 `local.properties` 加入（請勿將金鑰提交至版本控制）：
    ```properties
-   OPENAI_API_KEY="sk-你的金鑰"
+   OPENAI_API_KEY="sk-貼上你自己的金鑰"
    ```
 2. **啟用 `BuildConfig` 欄位（`app/build.gradle.kts`）**
    讀取 `local.properties` 的 `OPENAI_API_KEY` 並開啟 `buildFeatures { buildConfig = true }`，注入 `BuildConfig.AI_API_KEY` 供 `MainActivity.java` 使用。
+   未設定或金鑰無效時，AI API 呼叫將無法成功。此設定會將金鑰編入 App，請勿散布含有個人金鑰的 APK。
 3. **匯入 Zenbo SDK**
    確認 `app/libs/ZenboSDK.jar` 存在且已於 `app/build.gradle.kts` 正確引用。
 
